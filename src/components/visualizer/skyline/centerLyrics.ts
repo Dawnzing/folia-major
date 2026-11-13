@@ -1,7 +1,11 @@
 import { splitLyricGraphemes } from '../../../utils/lyrics/graphemeTiming';
+import type { Theme } from '../../../types';
+import type { WordColorMatcher } from '../wordColoring';
 import { cubicBezier } from './easing';
 import { TimedAnim } from './timedAnim';
 import { lineIndexAt, skyWordText, type SkyDoc as LyricDoc, type SkyWord as LyricWord } from './skylineLyrics';
+import { prepareSkylineKeywordMatchers, skylineUnitColors, skylineUnitPosition, type SkylineUnitRange } from './skylineLyricColors';
+import type { SkylineColorMode } from './types';
 
 // src/components/visualizer/skyline/centerLyrics.ts
 // 中间主歌词（DOM）：换句过渡、句内放大、连续填色边缘、上浮、长音强调、间奏圆点。
@@ -9,7 +13,7 @@ import { lineIndexAt, skyWordText, type SkyDoc as LyricDoc, type SkyWord as Lyri
 type State = 'enter' | 'next' | 'current' | 'past';
 
 /** 填色单元：普通词是整个词，长音强调的词是其中每个字符 */
-interface Unit {
+interface Unit extends SkylineUnitRange {
     el: HTMLElement;
     left: number;
     width: number;
@@ -104,6 +108,7 @@ export class CenterLyrics {
     private readonly rafs = new Set<number>();
     private readonly retireTimers = new Set<number>();
     private disposed = false;
+    private keywordMatchers: WordColorMatcher[] = [];
 
     constructor(private readonly host: HTMLElement) {
         this.dots = document.createElement('div');
@@ -123,6 +128,12 @@ export class CenterLyrics {
         this.doc = doc;
         this.idx = -2;
         this.cur = this.next = null;
+    }
+
+    /** 主题或开关变化时重算所有可见行（含离场句），后续建行复用同一份 matcher。 */
+    setWordColors(wordColors: Theme['wordColors'], colorMode: SkylineColorMode, enabled: boolean): void {
+        this.keywordMatchers = prepareSkylineKeywordMatchers(wordColors, colorMode, enabled);
+        for (const view of this.views) this.colorKeywords(view);
     }
 
     /** 卸载：断开观察器、取消挂起回调与定时器、停掉所有行的动画 */
@@ -273,6 +284,7 @@ export class CenterLyrics {
                 const units: Unit[] = [];
                 if (emph) {
                     const chars = splitLyricGraphemes(w.text);
+                    let offset = 0;
                     chars.forEach((ch, ci) => {
                         const c = document.createElement('span');
                         c.className = 'sk-c sk-u';
@@ -280,13 +292,14 @@ export class CenterLyrics {
                         c.textContent = (ci === 0 ? w.prefix ?? '' : '') + ch + (ci === chars.length - 1 ? w.suffix ?? '' : '');
                         span.append(c);
                         emph.chars.push(c);
-                        units.push({ el: c, left: 0, width: 0, last: NaN });
+                        units.push({ el: c, left: 0, width: 0, last: NaN, startOffset: offset, endOffset: offset + ch.length });
+                        offset += ch.length;
                     });
                     emph.last = emph.chars.map(() => '');
                 } else {
                     span.classList.add('sk-u');
                     span.textContent = skyWordText(w);
-                    units.push({ el: span, left: 0, width: 0, last: NaN });
+                    units.push({ el: span, left: 0, width: 0, last: NaN, startOffset: 0, endOffset: w.text.length });
                 }
                 inner.append(span);
                 if (w.space) inner.append(' ');
@@ -299,7 +312,19 @@ export class CenterLyrics {
         this.views.add(view);
         this.fit(el);
         this.measure(view);
+        this.colorKeywords(view);
         return view;
+    }
+
+    private colorKeywords(view: LineView): void {
+        const line = view.idx >= 0 ? this.doc?.lines[view.idx] : undefined;
+        if (!line) return;
+        const colors = skylineUnitColors(line, view.words.map(w => w.units), this.keywordMatchers);
+        view.words.forEach((w, wi) => w.units.forEach((u, ui) => {
+            const color = colors[wi]?.[ui];
+            if (color) u.el.style.setProperty('--sk-keyword-color', color);
+            else u.el.style.removeProperty('--sk-keyword-color');
+        }));
     }
 
     /** 测量各词、各字在行内的位置（布局 px，不受 transform 影响） */
@@ -313,6 +338,15 @@ export class CenterLyrics {
                 u.left = offsetTo(u.el, view.el) - base;
                 u.width = u.el.offsetWidth;
                 u.last = NaN;
+            }
+        }
+        // 所有布局读取结束后再写静态位置；transform（含长音强调）不改变这些布局坐标。
+        const lineWidth = view.inner.offsetWidth;
+        for (const w of view.words) {
+            for (const u of w.units) {
+                const { pa, pb } = skylineUnitPosition(u.left, u.width, lineWidth);
+                u.el.style.setProperty('--pa', String(pa));
+                u.el.style.setProperty('--pb', String(pb));
             }
         }
     }
@@ -487,7 +521,7 @@ function paintEmphasis(e: Emphasis, start: number, t: number): void {
         const glow = k * e.blur;
         c.style.transform = `translate(${dx.toFixed(4)}em, ${dy.toFixed(4)}em) scale(${scale.toFixed(4)})`;
         c.style.textShadow =
-            glow > 0.005 ? `0 0 ${Math.min(0.3, e.blur * 0.3).toFixed(3)}em rgba(255,255,255,${glow.toFixed(3)})` : '';
+            glow > 0.005 ? `0 0 ${Math.min(0.3, e.blur * 0.3).toFixed(3)}em color-mix(in srgb, var(--sk-unit-glow) ${(glow * 100).toFixed(3)}%, transparent)` : '';
     }
 }
 

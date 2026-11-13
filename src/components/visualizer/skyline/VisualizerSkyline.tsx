@@ -116,6 +116,7 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
             renderScale: init.renderScale,
         });
         engine.setThemeColors(init.theme, true);
+        engine.setWordColors(init.theme.wordColors, init.effectiveTuning.colorMode, init.effectiveTuning.keywordColors);
         engine.setLines(init.skyLines, init.songTitle, init.songArtist);
         engineRef.current = engine;
         let raf = 0;
@@ -160,6 +161,10 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
             secondaryColor: theme.secondaryColor,
         });
     }, [theme.accentColor, theme.primaryColor, theme.secondaryColor]);
+
+    useEffect(() => {
+        engineRef.current?.setWordColors(theme.wordColors, tuning.colorMode, tuning.keywordColors);
+    }, [theme.wordColors, tuning.colorMode, tuning.keywordColors]);
 
     useEffect(() => {
         engineRef.current?.setFont(fontStack, fontWeight, fontStackJa);

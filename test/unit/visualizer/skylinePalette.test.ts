@@ -76,14 +76,14 @@ describe('Skyline palette', () => {
 
     it('accent 与 primary 太接近时把已唱 / 未唱拉开', () => {
         const palette = resolveSkylinePalette('theme', theme({ accentColor: '#d8d8d8', primaryColor: '#dcdcdc' }));
-        expect(Math.abs(lumaOf(palette.sung) - lumaOf(palette.unsung))).toBeGreaterThanOrEqual(48);
+        expect(Math.abs(lumaOf(palette.sung) - lumaOf(palette.unsung))).toBeGreaterThanOrEqual(90);
         // 已唱色是主角，色相与亮度方向保持
         expect(palette.sung).toBe('#d8d8d8');
         expect(lumaOf(palette.unsung)).toBeLessThan(lumaOf(palette.sung));
 
         // 两个都偏暗、差距很小时同样要拉开：已唱色抬到可读亮度，未唱色不低于下限
         const dark = resolveSkylinePalette('theme', theme({ accentColor: '#303030', primaryColor: '#323232' }));
-        expect(Math.abs(lumaOf(dark.sung) - lumaOf(dark.unsung))).toBeGreaterThanOrEqual(48);
+        expect(Math.abs(lumaOf(dark.sung) - lumaOf(dark.unsung))).toBeGreaterThanOrEqual(90);
         expect(lumaOf(dark.sung)).toBeGreaterThanOrEqual(96);
         expect(lumaOf(dark.unsung)).toBeGreaterThanOrEqual(96);
     });

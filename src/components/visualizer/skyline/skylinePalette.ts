@@ -33,8 +33,11 @@ const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const FALLBACK_SUNG: Rgb = [255, 122, 107];
 const FALLBACK_UNSUNG: Rgb = [247, 243, 238];
 
-/** 已唱 / 未唱至少要差这么多亮度（Rec.709，0～255），否则分不出唱到哪了 */
-const SUNG_UNSUNG_MIN_GAP = 48;
+/**
+ * 已唱 / 未唱至少要差这么多亮度（Rec.709，0～255），否则分不出唱到哪了。
+ * 48 不够：Folia 默认主题强调色和主色都是 #f4f4f5，两个灰白只差 48 时肉眼几乎看不出进度（实测）。取 90：天际原色本身差 94，不受影响。
+ */
+const SUNG_UNSUNG_MIN_GAP = 90;
 /** 未唱色的亮度下限：再暗在近黑背景上就看不清了 */
 const UNSUNG_MIN_LUMA = 96;
 /** 提亮已唱色时的上限，留一点余量给纯白之外的高光 */

@@ -17,6 +17,8 @@
 
 .sk-root {
     --sk-sung: #ff7a6b; /* 已唱：珊瑚红 */
+    --sk-sung-end: #ffc98a;
+    --sk-sung-gradient: 0;
     --sk-unsung: #f7f3ee; /* 未唱：暖白 */
     --sk-pulse: 0; /* 律动强度 0～1 */
     --sk-lyric-px: 60px; /* 主歌词字号 */
@@ -137,19 +139,28 @@
     display: inline-block;
     white-space: pre;
 }
+.sk-root .sk-u {
+    /* --pa / --pb 只在测量时写入，根节点颜色和强度变化会自动传到各单元。 */
+    --sk-unit-start: var(--sk-keyword-color, color-mix(in srgb, var(--sk-sung-end) calc(var(--pa, 0) * var(--sk-sung-gradient) * 100%), var(--sk-sung)));
+    --sk-unit-end: var(--sk-keyword-color, color-mix(in srgb, var(--sk-sung-end) calc(var(--pb, 0) * var(--sk-sung-gradient) * 100%), var(--sk-sung)));
+    --sk-unit-glow: color-mix(in srgb, var(--sk-unit-start), var(--sk-unit-end));
+}
 .sk-root .sk-line:is([data-state='current'], [data-state='past']) .sk-u {
     color: transparent;
-    background-image: linear-gradient(
-        90deg,
-        var(--sk-sung) calc(var(--edge, -1em) - var(--feather) / 2),
-        var(--sk-unsung) calc(var(--edge, -1em) + var(--feather) / 2)
-    );
+    /* 上层保留原填色边缘和柔和带，下层拼成整行连续的已唱渐变。 */
+    background-image:
+        linear-gradient(
+            90deg,
+            transparent calc(var(--edge, -1em) - var(--feather) / 2),
+            var(--sk-unsung) calc(var(--edge, -1em) + var(--feather) / 2)
+        ),
+        linear-gradient(90deg, var(--sk-unit-start), var(--sk-unit-end));
     -webkit-background-clip: text;
     background-clip: text;
 }
 .sk-root .sk-line[data-state='current'] .sk-w.sk-active {
     text-shadow: 0 0 calc(0.3em + var(--sk-pulse) * 0.25em)
-        color-mix(in srgb, var(--sk-sung) calc(30% + var(--sk-pulse) * 40%), transparent);
+        color-mix(in srgb, var(--sk-unit-glow) calc(30% + var(--sk-pulse) * 40%), transparent);
 }
 /* 长音强调的字：放大、推开、上浮回落、发光（由 JS 每帧写入） */
 .sk-root .sk-c {

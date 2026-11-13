@@ -5,8 +5,8 @@ import { createSkylineBeatState, stepSkylineBassBeat, stepSkylineSmartBeat, type
 import { Sparks } from './sparks';
 import { resolveSkylinePalette, type SkylineThemeColors } from './skylinePalette';
 import type { SkyLine } from './skylineLyrics';
-import type { SkylineTuning } from './types';
-import type { LyricRenderScale } from '../../../types';
+import type { SkylineColorMode, SkylineTuning } from './types';
+import type { LyricRenderScale, Theme } from '../../../types';
 import './skyline.css';
 
 // src/components/visualizer/skyline/skylineEngine.ts
@@ -167,6 +167,11 @@ export class SkylineEngine {
     setThemeColors(theme: SkylineThemeColors, immediate = false): void {
         this.themeColors = theme;
         this.applyColors(immediate);
+    }
+
+    /** 关键词只交给主歌词，词云和粒子不接入。 */
+    setWordColors(wordColors: Theme['wordColors'], colorMode: SkylineColorMode, enabled: boolean): void {
+        this.center.setWordColors(wordColors, colorMode, enabled);
     }
 
     setFont(font: string, weight: number, fontJa: string = font): void {
@@ -350,6 +355,7 @@ export class SkylineEngine {
         st.setProperty('--sk-switch-ease', EASINGS[t.easing].css);
         st.setProperty('--sk-fade-width', String(t.fadeWidth));
         st.setProperty('--sk-glow', String(t.glow));
+        st.setProperty('--sk-sung-gradient', String(t.sungGradient));
         this.applyColors(initial);
         if (structural) c.rebuild();
         this.relayout();
