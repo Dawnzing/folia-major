@@ -2,7 +2,7 @@ import React from 'react';
 import { Group, Row, Segmented, type SettingsGroupDef } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
 import { SliderRow, ToggleRow } from '../panelRows';
-import { SKYLINE_RANGES, type SkylineColorMode, type SkylineFontMode, type SkylineTuning } from './types';
+import { SKYLINE_BACKDROPS, SKYLINE_COLOR_MODES, SKYLINE_RANGES, type SkylineBackdrop, type SkylineColorMode, type SkylineFontMode, type SkylineTuning } from './types';
 import type { EasingName } from './easing';
 
 // src/components/visualizer/skyline/SkylineSettingsPanel.tsx
@@ -14,6 +14,7 @@ const LYRIC_GROUP: SettingsGroupDef = { id: 'vis-skyline-lyric', titleKey: 'opti
 const MOTION_GROUP: SettingsGroupDef = { id: 'vis-skyline-motion', titleKey: 'options.skylineMotionSection' };
 const FIELD_GROUP: SettingsGroupDef = { id: 'vis-skyline-field', titleKey: 'options.skylineFieldSection' };
 const SPARK_GROUP: SettingsGroupDef = { id: 'vis-skyline-spark', titleKey: 'options.skylineSparkSection' };
+const BACKDROP_GROUP: SettingsGroupDef = { id: 'vis-skyline-backdrop', titleKey: 'options.skylineBackdropSection' };
 const COLOR_GROUP: SettingsGroupDef = { id: 'vis-skyline-color', titleKey: 'options.skylineColorSection' };
 
 const LYRIC_SLIDERS: NumberKey[] = ['lyricScale', 'maxWidthRatio', 'grow', 'fadeWidth', 'float', 'lead', 'interludeMin'];
@@ -23,6 +24,12 @@ const SPARK_SLIDERS: NumberKey[] = ['sparkRate', 'reactStrength'];
 
 /** 参数名 → 文案键：options.skyline + 首字母大写的参数名 */
 const labelKey = (key: string) => `options.skyline${key[0].toUpperCase()}${key.slice(1)}`;
+
+/** 选项名 → 文案键：options.skylineColorMode + 首字母大写的选项名 */
+const colorModeLabelKey = (mode: SkylineColorMode) => `options.skylineColorMode${mode[0].toUpperCase()}${mode.slice(1)}`;
+
+/** 选项名 → 文案键：options.skylineBackdrop + 首字母大写的选项名 */
+const backdropLabelKey = (backdrop: SkylineBackdrop) => `options.skylineBackdrop${backdrop[0].toUpperCase()}${backdrop.slice(1)}`;
 
 const EASING_OPTIONS: EasingName[] = ['smooth', 'out', 'swift', 'spring', 'linear'];
 
@@ -92,18 +99,33 @@ const SkylineSettingsPanel: React.FC<VisualizerSettingsPanelProps<SkylineTuning>
                 {SPARK_SLIDERS.map(slider)}
             </Group>
 
+            <Group def={BACKDROP_GROUP}>
+                <Row label={t('options.skylineBackdrop')}>
+                    <Segmented<SkylineBackdrop>
+                        value={tuning.backdrop}
+                        options={SKYLINE_BACKDROPS.map(value => ({ value, label: t(backdropLabelKey(value)) }))}
+                        onChange={backdrop => onTuningChange({ backdrop })}
+                    />
+                </Row>
+                {slider('backdropDim')}
+            </Group>
+
             <Group def={COLOR_GROUP}>
                 <Row label={t('options.skylineColorMode')}>
                     <Segmented<SkylineColorMode>
                         value={tuning.colorMode}
-                        options={[
-                            { value: 'skyline', label: t('options.skylineColorModeSkyline') },
-                            { value: 'theme', label: t('options.skylineColorModeTheme') },
-                        ]}
+                        options={SKYLINE_COLOR_MODES.map(value => ({ value, label: t(colorModeLabelKey(value)) }))}
                         onChange={colorMode => onTuningChange({ colorMode })}
                     />
                 </Row>
                 {slider('glow')}
+                {slider('sungGradient')}
+                <ToggleRow
+                    label={t('options.skylineKeywordColors')}
+                    note={t('options.skylineKeywordColorsHint')}
+                    checked={tuning.keywordColors}
+                    onChange={(keywordColors: boolean) => onTuningChange({ keywordColors })}
+                />
             </Group>
         </>
     );

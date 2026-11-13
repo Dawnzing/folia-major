@@ -751,6 +751,18 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
     },
   },
   "skyline": {
+    "backdrop": {
+      "options": [
+        "skyline",
+        "folia",
+      ],
+      "type": "choice",
+    },
+    "backdropDim": {
+      "max": 0.8,
+      "min": 0,
+      "type": "number",
+    },
     "blurStrength": {
       "max": 12,
       "min": 0,
@@ -760,6 +772,9 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "options": [
         "skyline",
         "theme",
+        "aurora",
+        "neon",
+        "ice",
       ],
       "type": "choice",
     },
@@ -823,6 +838,9 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "min": 0,
       "type": "number",
     },
+    "keywordColors": {
+      "type": "boolean",
+    },
     "lead": {
       "max": 0.8,
       "min": 0,
@@ -868,6 +886,11 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
     },
     "spread": {
       "max": 0.4,
+      "min": 0,
+      "type": "number",
+    },
+    "sungGradient": {
+      "max": 1,
       "min": 0,
       "type": "number",
     },

@@ -3,8 +3,10 @@ import type { EasingName } from './easing';
 // src/components/visualizer/skyline/types.ts
 // 天际样式的可调参数和默认值（默认值来自对原视频的逐帧实测，见 skyline/README.md）。
 
-export type SkylineColorMode = 'skyline' | 'theme';
+export type SkylineColorMode = 'skyline' | 'theme' | 'aurora' | 'neon' | 'ice';
 export type SkylineFontMode = 'skyline' | 'theme';
+/** 背景来源：skyline：天际自己的黑底；folia：跟随 Folia 的背景（按 backdropDim 压暗） */
+export type SkylineBackdrop = 'skyline' | 'folia';
 
 export interface SkylineTuning {
     // ---- 主歌词 ----
@@ -46,11 +48,20 @@ export interface SkylineTuning {
     sparkRate: number;
     /** 律动强度（只作用于粒子和光晕） */
     reactStrength: number;
+    // ---- 背景 ----
+    /** skyline：天际自己的黑底；folia：跟随 Folia 的背景 */
+    backdrop: SkylineBackdrop;
+    /** 跟随 Folia 背景时整体压暗程度 */
+    backdropDim: number;
     // ---- 颜色 ----
-    /** skyline：天际原色（珊瑚红 / 暖白）；theme：跟随 Folia 的主题色 */
+    /** skyline：天际原色（珊瑚红 / 暖白）；theme：跟随 Folia 的主题色；aurora / neon / ice：极光 / 霓虹 / 冰蓝预设 */
     colorMode: SkylineColorMode;
     /** 背景中央的主题色光晕强度 */
     glow: number;
+    /** 已唱部分双色渐变强度（0 = 单色） */
+    sungGradient: number;
+    /** 跟随主题时用 AI 主题的关键词配色 */
+    keywordColors: boolean;
 }
 
 export const DEFAULT_SKYLINE_TUNING: SkylineTuning = {
@@ -75,8 +86,12 @@ export const DEFAULT_SKYLINE_TUNING: SkylineTuning = {
     farDim: 0.35,
     sparkRate: 95,
     reactStrength: 1,
+    backdrop: 'skyline',
+    backdropDim: 0.35,
     colorMode: 'skyline',
     glow: 0.1,
+    sungGradient: 0.6,
+    keywordColors: true,
 };
 
 type NumberKey = { [K in keyof SkylineTuning]: SkylineTuning[K] extends number ? K : never }[keyof SkylineTuning];
@@ -101,12 +116,15 @@ export const SKYLINE_RANGES: Record<NumberKey, { min: number; max: number; step:
     farDim: { min: 0, max: 1, step: 0.01 },
     sparkRate: { min: 0, max: 300, step: 1, integer: true },
     reactStrength: { min: 0, max: 2, step: 0.05 },
+    backdropDim: { min: 0, max: 0.8, step: 0.01 },
     glow: { min: 0, max: 0.4, step: 0.01 },
+    sungGradient: { min: 0, max: 1, step: 0.01 },
 };
 
 export const SKYLINE_EASINGS = ['smooth', 'out', 'swift', 'spring', 'linear'] as const satisfies readonly EasingName[];
-export const SKYLINE_COLOR_MODES = ['skyline', 'theme'] as const satisfies readonly SkylineColorMode[];
+export const SKYLINE_COLOR_MODES = ['skyline', 'theme', 'aurora', 'neon', 'ice'] as const satisfies readonly SkylineColorMode[];
 export const SKYLINE_FONT_MODES = ['skyline', 'theme'] as const satisfies readonly SkylineFontMode[];
+export const SKYLINE_BACKDROPS = ['skyline', 'folia'] as const satisfies readonly SkylineBackdrop[];
 
 /** 天际衬线：拉丁字母用窄体 Noto Serif Display（skyline.css 加载），中文用宋体 */
 export const SKYLINE_FONT_STACK = '"Skyline Serif Display", "Folia Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif';
