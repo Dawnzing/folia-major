@@ -37,10 +37,24 @@
     background-image:
         radial-gradient(
             55% 45% at 50% 50%,
-            color-mix(in srgb, var(--sk-sung) calc(var(--sk-glow) * 100%), transparent),
+            color-mix(in srgb, var(--sk-glow-color, var(--sk-sung)) calc(var(--sk-glow) * 100%), transparent),
             transparent 72%
         ),
         radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.65));
+}
+
+/* 跟随背景时保留晕影，并在主歌词后叠加柔和暗区。 */
+.sk-follow-backdrop .sk-root {
+    background-color: transparent;
+    background-image:
+        radial-gradient(
+            55% 45% at 50% 50%,
+            color-mix(in srgb, var(--sk-glow-color, var(--sk-sung)) calc(var(--sk-glow) * 50%), transparent),
+            transparent 72%
+        ),
+        radial-gradient(ellipse 50% 28% at 50% 50%, rgba(0, 0, 0, 0.58), transparent 100%),
+        radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.65)),
+        linear-gradient(rgba(0, 0, 0, var(--sk-backdrop-dim)), rgba(0, 0, 0, var(--sk-backdrop-dim)));
 }
 
 .sk-root .sk-layer {

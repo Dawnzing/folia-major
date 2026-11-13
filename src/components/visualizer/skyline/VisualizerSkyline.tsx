@@ -11,6 +11,7 @@ import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import { SkylineEngine } from './skylineEngine';
+import { skylineSeesThrough } from './skylineBackdrop';
 import { resolveSkylineBeatFire, type SkylineBeatCounts, type SkylineBeatFire, type SkylineSmartBeat } from './skylineBeatFx';
 import { fromFoliaLines } from './skylineLyrics';
 import skylineTuning from './tuning';
@@ -67,6 +68,7 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     const engineRef = useRef<SkylineEngine | null>(null);
 
     const tuning = skylineTuning.read(visualizerTunings);
+    const seeThrough = skylineSeesThrough(tuning, sharedProps.background, isPreviewMode);
     // 天际衬线是样式自己的字体（与原视频一致）；也可以改为跟随主题字体。字重始终走主题
     const themeStack = resolveThemeFontStack(theme);
     const fontStack = tuning.fontMode === 'theme' ? themeStack : SKYLINE_FONT_STACK;
@@ -178,13 +180,13 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
             audioPower={audioPower}
             audioBands={audioBands}
             sharedProps={{ ...sharedProps, isDaylight, paused }}
-            renderBackground={false}
+            renderBackground={seeThrough}
             className="visualizer-skyline"
         >
             <div
                 ref={hostRef}
-                className="absolute inset-0 pointer-events-none"
-                style={{ opacity: showText ? 1 : 0 }}
+                className={`absolute inset-0 pointer-events-none${seeThrough ? ' sk-follow-backdrop' : ''}`}
+                style={{ opacity: showText ? 1 : 0, '--sk-backdrop-dim': tuning.backdropDim } as React.CSSProperties}
             />
             <VisualizerSubtitleOverlay
                 showText={showText}
