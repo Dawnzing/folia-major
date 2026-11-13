@@ -46,7 +46,7 @@
 
 ## 配色
 
-配色由 `skylinePalette.ts` 的 `resolveSkylinePalette(colorMode, theme)` 算出，返回 `sung`（已唱主色）、`sungEnd`（已唱渐变的第二色）、`unsung`（未唱色）、`glow`（中央光晕）、`field`（两侧词云）、`sparks`（粒子 2～4 色），全部是 6 位十六进制。引擎只在目标配色变化时调用它，颜色之间的过渡由 `ColorTween` 负责（`--sk-sung`、`--sk-sung-end`、`--sk-unsung`、`--sk-glow-color` 只在数值真的变了的帧写）。
+配色由 `skylinePalette.ts` 的 `resolveSkylinePalette(colorMode, theme, coverColors)` 算出，返回 `sung`（已唱主色）、`sungEnd`（已唱渐变的第二色）、`unsung`（未唱色）、`glow`（中央光晕）、`field`（两侧词云）、`sparks`（粒子 2～4 色）、`haze`（三团低亮度柔光），全部是 6 位十六进制。引擎只在目标配色变化时调用它，颜色之间的过渡由 `ColorTween` 负责（`--sk-sung`、`--sk-sung-end`、`--sk-unsung`、`--sk-glow-color` 只在数值真的变了的帧写）。
 
 | `colorMode` | 已唱 → 渐变收尾 | 未唱 | 中央光晕 / 词云 | 粒子 |
 | --- | --- | --- | --- | --- |
@@ -54,6 +54,8 @@
 | `aurora`（极光） | `#4fd6be` → `#8e86f0` | `#e6f2f0` | `#3fcdb4` / `#3fc4ae` | 青白 / 紫 / 薄荷 |
 | `neon`（霓虹） | `#f2569c` → `#4aa4f5` | `#e9eef7` | `#ea4f95` / `#dd4a90` | 粉 / 电光蓝 / 白 |
 | `ice`（冰蓝） | `#6fc2f0` → `#dcefff` | `#e6eef6` | `#63b6e8` / `#5fb6e2` | 银白 / 冰蓝 / 白 |
+
+默认 `cover` 从封面提取五色，按色块面积优先选择有色颜色；低饱和或近灰白封面、取色失败和无封面回退天际原色。保留色相，普通封面把饱和度限制在 0.5～0.75，近白粉彩限制在 0.4 以内，再把亮度调整到可读范围，未唱色是略带封面色的暖白，两者亮度差至少 90。渐变取差异明显的第二色，没有时提亮并小幅偏移色相；柔光由不同色相的低亮度颜色派生。封面切换时通过 ColorTween 过渡，取色缓存最多 32 条并丢弃过期结果，不修改全局主题。
 
 四套预设都按“近黑底上的车机氛围”配：饱和度和亮度都不顶格，已唱 / 未唱留出约 50～115 的亮度差（Rec.709，0～255），词云比已唱色退一档，粒子用最亮的一档。
 

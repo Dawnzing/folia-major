@@ -3297,6 +3297,7 @@ export default {
     "skylineSparkRate": "Tia sáng mỗi giây",
     "skylineReactStrength": "Phản ứng nhịp",
     "skylineColorMode": "Màu sắc",
+    "skylineColorModeCover": "Ảnh bìa",
     "skylineColorModeSkyline": "Skyline",
     "skylineColorModeTheme": "Theo chủ đề",
     "skylineColorModeAurora": "Cực quang",

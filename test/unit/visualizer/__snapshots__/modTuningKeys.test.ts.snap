@@ -770,6 +770,7 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
     },
     "colorMode": {
       "options": [
+        "cover",
         "skyline",
         "theme",
         "aurora",

@@ -3244,6 +3244,7 @@ export default {
     "skylineSparkRate": "Percikan per detik",
     "skylineReactStrength": "Respons ritme",
     "skylineColorMode": "Warna",
+    "skylineColorModeCover": "Sampul",
     "skylineColorModeSkyline": "Skyline",
     "skylineColorModeTheme": "Ikuti tema",
     "skylineColorModeAurora": "Aurora",

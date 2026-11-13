@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { getBeatEffectStrength, getBeatFxFiredCounts, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
+import { extractRepresentativeColors } from '../../../utils/colorExtractor';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { getLineRenderEndTime } from '../../../utils/lyrics/renderHints';
 import { DEFAULT_SUBTITLE_OVERLAY_LAYOUT, withSubtitleOverlayUpcomingPreview } from '../../../utils/lyrics/subtitleOverlayLayout';
@@ -20,6 +21,20 @@ import { SKYLINE_FONT_STACK, SKYLINE_FONT_STACK_JA } from './types';
 // src/components/visualizer/skyline/VisualizerSkyline.tsx
 // 天际的 React 外壳：把不依赖 React 的 SkylineEngine 挂进共享外壳，用自己的 RAF 循环读 currentTime 驱动它。
 // React 只负责挂载和离散输入（歌词、主题、字体、tuning），逐帧的时间和音频能量不进 state。
+
+// 缓存进行中和已完成的取色，限制条目数并按插入顺序淘汰。
+const coverCache = new Map<string, Promise<string[] | null>>();
+const cachedCoverColors = (url: string): Promise<string[] | null> => {
+    const cached = coverCache.get(url);
+    if (cached) return cached;
+    const pending = extractRepresentativeColors(url, 5).then(colors => colors.length ? colors : null).catch(() => null);
+    coverCache.set(url, pending);
+    if (coverCache.size > 32) {
+        const oldest = coverCache.keys().next().value;
+        if (oldest !== undefined) coverCache.delete(oldest);
+    }
+    return pending;
+};
 
 /**
  * 音频能量统一到 0～1：主播放器 / OBS 给的是 0～255（audioPower、audioBands.bass），
@@ -59,6 +74,7 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     subtitleOverlayLayout,
     isPreviewMode = false,
     staticMode = false,
+    coverUrl,
     songTitle,
     songArtist,
     visualizerTunings,
@@ -148,6 +164,19 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
             engineRef.current = null;
         };
     }, []);
+
+    useEffect(() => {
+        let active = true;
+        if (tuning.colorMode !== 'cover' || !coverUrl) {
+            engineRef.current?.setCoverColors(null);
+        } else {
+            // 保留旧颜色直到新封面取色完成；cleanup 阻止过期请求覆盖新歌。
+            void cachedCoverColors(coverUrl).then(colors => {
+                if (active) engineRef.current?.setCoverColors(colors);
+            });
+        }
+        return () => { active = false; };
+    }, [coverUrl, tuning.colorMode]);
 
     useEffect(() => {
         engineRef.current?.setLines(skyLines, songTitle, songArtist);

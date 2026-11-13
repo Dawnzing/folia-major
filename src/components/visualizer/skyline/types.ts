@@ -3,7 +3,7 @@ import type { EasingName } from './easing';
 // src/components/visualizer/skyline/types.ts
 // 天际样式的可调参数和默认值（默认值来自对原视频的逐帧实测，见 skyline/README.md）。
 
-export type SkylineColorMode = 'skyline' | 'theme' | 'aurora' | 'neon' | 'ice';
+export type SkylineColorMode = 'cover' | 'skyline' | 'theme' | 'aurora' | 'neon' | 'ice';
 export type SkylineFontMode = 'skyline' | 'theme';
 /** 背景来源：skyline：天际自己的黑底；folia：跟随 Folia 的背景（按 backdropDim 压暗） */
 export type SkylineBackdrop = 'skyline' | 'folia';
@@ -88,7 +88,7 @@ export const DEFAULT_SKYLINE_TUNING: SkylineTuning = {
     reactStrength: 1,
     backdrop: 'skyline',
     backdropDim: 0.35,
-    colorMode: 'skyline',
+    colorMode: 'cover',
     glow: 0.1,
     sungGradient: 0.6,
     keywordColors: true,
@@ -122,7 +122,7 @@ export const SKYLINE_RANGES: Record<NumberKey, { min: number; max: number; step:
 };
 
 export const SKYLINE_EASINGS = ['smooth', 'out', 'swift', 'spring', 'linear'] as const satisfies readonly EasingName[];
-export const SKYLINE_COLOR_MODES = ['skyline', 'theme', 'aurora', 'neon', 'ice'] as const satisfies readonly SkylineColorMode[];
+export const SKYLINE_COLOR_MODES = ['cover', 'skyline', 'theme', 'aurora', 'neon', 'ice'] as const satisfies readonly SkylineColorMode[];
 export const SKYLINE_FONT_MODES = ['skyline', 'theme'] as const satisfies readonly SkylineFontMode[];
 export const SKYLINE_BACKDROPS = ['skyline', 'folia'] as const satisfies readonly SkylineBackdrop[];
 

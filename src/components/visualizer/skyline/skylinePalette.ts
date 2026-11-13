@@ -21,9 +21,11 @@ export interface SkylinePalette {
     field: string;
     /** 粒子颜色，2～3 个（Sparks 每种颜色一张贴图，必须是 6 位十六进制，贴图里会拼接透明度） */
     sparks: string[];
+    /** 三团低亮度的背景柔光 */
+    haze: [string, string, string];
 }
 
-export type SkylinePresetMode = Exclude<SkylineColorMode, 'theme'>;
+export type SkylinePresetMode = Exclude<SkylineColorMode, 'theme' | 'cover'>;
 
 type Rgb = [number, number, number];
 
@@ -127,7 +129,7 @@ const shiftHue = (rgb: Rgb, degrees: number): Rgb => {
  * 四套固定配色。都按“近黑底上的车机氛围”配：饱和度克制、亮度不顶格，
  * 已唱 / 未唱留出足够亮度差，词云与粒子各退一档，不抢中间那行字。
  */
-const PRESETS: Record<SkylinePresetMode, SkylinePalette> = {
+const PRESETS: Record<SkylinePresetMode, Omit<SkylinePalette, 'haze'>> = {
     // 原色：珊瑚红已唱 + 暖白未唱（与 skyline.css 的兜底值一致）
     skyline: {
         sung: '#ff7a6b',
@@ -173,7 +175,17 @@ const PRESETS: Record<SkylinePresetMode, SkylinePalette> = {
 const PRESET_MODES: SkylinePresetMode[] = ['skyline', 'aurora', 'neon', 'ice'];
 
 /** 预设是不可变的共享对象：返回副本，调用方（引擎、测试）改不到共享状态 */
-const copyPalette = (palette: SkylinePalette): SkylinePalette => ({ ...palette, sparks: [...palette.sparks] });
+const hazeFrom = (colors: Rgb[]): [string, string, string] => {
+    const first = colors[0] ?? FALLBACK_SUNG;
+    return [0, 1, 2].map(index => {
+        const color = colors[index] ?? shiftHue(first, index * 50);
+        return toHex(withLuma(color, 55));
+    }) as [string, string, string];
+};
+
+const copyPalette = (palette: Omit<SkylinePalette, 'haze'>): SkylinePalette => ({
+    ...palette, sparks: [...palette.sparks], haze: hazeFrom([parseHex(palette.sung) ?? FALLBACK_SUNG]),
+});
 
 /**
  * 主题模式的对比度保护：theme 的 accent / primary 之间没有任何约定，深色主题里
@@ -240,14 +252,60 @@ const themePalette = (theme?: SkylineThemeColors | null): SkylinePalette => {
         glow: toHex(glow),
         field: toHex(field),
         sparks: sparks.map(toHex),
+        haze: hazeFrom([accent]),
     };
 };
 
-/**
- * @param colorMode 预设名或 'theme'；未知值（旧存储、模组写坏）退回天际原色
- * @param theme 跟随主题时用的三个颜色；缺字段时各自退回天际原色
- */
-export const resolveSkylinePalette = (colorMode: SkylineColorMode, theme?: SkylineThemeColors | null): SkylinePalette => {
+/** 色相角用于区分封面中的不同颜色，而不是把同色的明暗变化当作第二色。 */
+const hueOf = (rgb: Rgb): number => {
+    const [r, g, b] = rgb;
+    const max = Math.max(r, g, b);
+    const delta = max - Math.min(r, g, b);
+    if (delta === 0) return 0;
+    const hue = max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+    return (hue * 60 + 360) % 360;
+};
+
+const hueDistance = (a: Rgb, b: Rgb): number => {
+    const distance = Math.abs(hueOf(a) - hueOf(b));
+    return Math.min(distance, 360 - distance);
+};
+
+/** 灰阶回退；深色提亮，低色差的高亮粉彩保留较低饱和度。 */
+const coverColor = (rgb: Rgb): Rgb | null => {
+    const max = Math.max(...rgb) / 255;
+    const min = Math.min(...rgb) / 255;
+    const light = (max + min) / 2;
+    const delta = max - min;
+    const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
+    if (saturation < 0.18 || delta < 0.025) return null;
+    // 近白粉彩即使 HSL 饱和度高，通道差也很小：不把它扩成浓烈色。
+    const pastel = light > 0.8 && delta < 0.18;
+    const targetSaturation = pastel ? Math.min(0.4, Math.max(0.22, saturation)) : Math.max(0.5, Math.min(0.75, saturation));
+    const chroma = (1 - Math.abs(2 * 0.48 - 1)) * targetSaturation;
+    const normalized = rgb.map(channel => (((channel / 255 - min) / delta) * chroma + 0.48 - chroma / 2) * 255) as Rgb;
+    return withLuma(normalized, Math.max(105, Math.min(145, lumaOf(normalized))));
+};
+
+const coverPalette = (colors?: readonly string[] | null): SkylinePalette => {
+    // 代表色按面积降序：优先首个有色候选，不能让小面积高饱和细节抢走主色。
+    const candidates = (colors ?? []).map(parseHex).filter((rgb): rgb is Rgb => rgb !== null)
+        .map(coverColor).filter((item): item is Rgb => item !== null);
+    if (candidates.length === 0) return copyPalette(PRESETS.skyline);
+    const first = candidates[0];
+    const second = candidates.slice(1).find(color => hueDistance(first, color) > 30);
+    // 单色封面只提亮并偏移 12°，柔光也保留同一色系。
+    const end = second ?? withLuma(shiftHue(first, 12), lumaOf(first) + 30);
+    const unsung = mixRgb(FALLBACK_UNSUNG, first, 0.05);
+    const pair = separateSungUnsung(first, unsung);
+    const base = themePalette({ accentColor: toHex(pair.sung), primaryColor: toHex(pair.unsung), secondaryColor: toHex(end) });
+    return { ...base, sung: toHex(pair.sung), sungEnd: toHex(end), unsung: toHex(pair.unsung),
+        haze: hazeFrom([first, second ?? shiftHue(first, 12), shiftHue(first, -12)]) };
+};
+
+/** 未知值或封面无可用颜色时回退天际原色。 */
+export const resolveSkylinePalette = (colorMode: SkylineColorMode, theme?: SkylineThemeColors | null, coverColors?: readonly string[] | null): SkylinePalette => {
+    if (colorMode === 'cover') return coverPalette(coverColors);
     if (colorMode === 'theme') return themePalette(theme);
     const preset = PRESET_MODES.find(mode => mode === colorMode);
     return copyPalette(preset ? PRESETS[preset] : PRESETS.skyline);

@@ -3297,6 +3297,7 @@ export default {
     "skylineSparkRate": "粒子数量（每秒）",
     "skylineReactStrength": "律动强度",
     "skylineColorMode": "配色",
+    "skylineColorModeCover": "封面取色",
     "skylineColorModeSkyline": "天际原色",
     "skylineColorModeTheme": "跟随主题",
     "skylineColorModeAurora": "极光",

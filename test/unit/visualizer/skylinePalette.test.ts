@@ -20,7 +20,7 @@ const theme = (overrides: Partial<Theme> = {}): Theme => ({
     ...overrides,
 } as Theme);
 
-const MODES: SkylineColorMode[] = ['skyline', 'theme', 'aurora', 'neon', 'ice'];
+const MODES: SkylineColorMode[] = ['cover', 'skyline', 'theme', 'aurora', 'neon', 'ice'];
 
 /** Rec.709 亮度（与 skylinePalette 内部同一套权重） */
 const lumaOf = (hex: string) => {
@@ -35,12 +35,59 @@ describe('Skyline palette', () => {
     it('五种模式都返回合法的 6 位十六进制，粒子 2～4 个颜色', () => {
         for (const mode of MODES) {
             const palette = resolveSkylinePalette(mode, theme());
-            const colors = [palette.sung, palette.sungEnd, palette.unsung, palette.glow, palette.field, ...palette.sparks];
+            const colors = [palette.sung, palette.sungEnd, palette.unsung, palette.glow, palette.field, ...palette.sparks, ...palette.haze];
             for (const color of colors) expect(color, `${mode} ${color}`).toMatch(HEX);
             expect(palette.sparks.length, mode).toBeGreaterThanOrEqual(2);
             expect(palette.sparks.length, mode).toBeLessThanOrEqual(4);
             // 渐变两端不能是同一个色，否则 sungGradient 白调
             expect(palette.sungEnd, mode).not.toBe(palette.sung);
+        }
+    });
+
+    it('封面选取有色颜色，深色提亮，灰白和空封面回退，并保持可读对比', () => {
+        const fallback = resolveSkylinePalette('skyline');
+        for (const colors of [null, [], ['#888888', '#eeeeee'], ['#ffffff', '#f7f7f7']]) {
+            expect(resolveSkylinePalette('cover', null, colors)).toEqual(fallback);
+        }
+        for (const colors of [['#e52d67', '#2074d0'], ['#28160c', '#130d08'], ['#fff2ef', '#e9ecf0']]) {
+            const palette = resolveSkylinePalette('cover', null, colors);
+            expect(palette.sung).not.toBe(fallback.sung);
+            expect(lumaOf(palette.sung)).toBeGreaterThanOrEqual(104);
+            expect(lumaOf(palette.sung)).toBeLessThanOrEqual(146);
+            expect(lumaOf(palette.unsung) - lumaOf(palette.sung)).toBeGreaterThanOrEqual(90);
+            expect(palette.sungEnd).not.toBe(palette.sung);
+            expect(palette.haze).toHaveLength(3);
+            for (const color of [palette.sung, palette.sungEnd, palette.unsung, palette.glow, palette.field, ...palette.sparks, ...palette.haze]) {
+                expect(color).toMatch(HEX);
+            }
+        }
+    });
+
+    it('按面积优先选蓝色，单色深棕渐变和柔光保持邻近色相，粉彩保持低饱和度', () => {
+        const hsl = (hex: string) => {
+            const channels = [1, 3, 5].map(index => Number.parseInt(hex.slice(index, index + 2), 16) / 255);
+            const [r, g, b] = channels;
+            const max = Math.max(...channels);
+            const min = Math.min(...channels);
+            const delta = max - min;
+            const light = (max + min) / 2;
+            const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
+            const raw = delta === 0 ? 0 : max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+            return { hue: (raw * 60 + 360) % 360, saturation };
+        };
+        const distance = (a: string, b: string) => {
+            const difference = Math.abs(hsl(a).hue - hsl(b).hue);
+            return Math.min(difference, 360 - difference);
+        };
+        const blue = resolveSkylinePalette('cover', null, ['#416a9c', '#fff000']);
+        expect(distance(blue.sung, '#416a9c')).toBeLessThan(3);
+        const brown = resolveSkylinePalette('cover', null, ['#28160c']);
+        expect(distance(brown.sung, brown.sungEnd)).toBeLessThanOrEqual(30);
+        for (const color of brown.haze) expect(distance(brown.sung, color)).toBeLessThanOrEqual(30);
+        for (const colors of [['#fff2ef', '#e9ecf0'], ['#e9ecf0']]) {
+            const pastel = resolveSkylinePalette('cover', null, colors);
+            expect(hsl(pastel.sung).saturation).toBeLessThanOrEqual(0.5);
+            expect(lumaOf(pastel.unsung) - lumaOf(pastel.sung)).toBeGreaterThanOrEqual(90);
         }
     });
 

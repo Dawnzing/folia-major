@@ -3297,6 +3297,7 @@ export default {
     "skylineSparkRate": "Sparks per second",
     "skylineReactStrength": "Rhythm response",
     "skylineColorMode": "Colours",
+    "skylineColorModeCover": "Cover",
     "skylineColorModeSkyline": "Skyline",
     "skylineColorModeTheme": "Follow theme",
     "skylineColorModeAurora": "Aurora",

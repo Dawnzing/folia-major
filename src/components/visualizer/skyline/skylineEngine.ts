@@ -95,6 +95,8 @@ export class SkylineEngine {
     private readonly glow: ColorTween;
     /** 两侧词云的颜色也过渡：它和已唱色一起变化，跳一下很明显 */
     private readonly fieldTint: ColorTween;
+    private readonly haze: [ColorTween, ColorTween, ColorTween];
+    private coverColors: readonly string[] | null = null;
     /** 宿主的主题色（tuning.colorMode 为 theme 时使用） */
     private themeColors: SkylineThemeColors | null = null;
     /** 上一次交给粒子的颜色：setColors 会重建贴图，只在目标配色变化时调 */
@@ -128,6 +130,7 @@ export class SkylineEngine {
         this.unsung = new ColorTween(initialPalette.unsung);
         this.glow = new ColorTween(initialPalette.glow);
         this.fieldTint = new ColorTween(initialPalette.field);
+        this.haze = initialPalette.haze.map(color => new ColorTween(color)) as [ColorTween, ColorTween, ColorTween];
         this.preview = options.preview ?? false;
         this.root = document.createElement('div');
         this.root.className = 'sk-root';
@@ -167,6 +170,11 @@ export class SkylineEngine {
     setThemeColors(theme: SkylineThemeColors, immediate = false): void {
         this.themeColors = theme;
         this.applyColors(immediate);
+    }
+
+    setCoverColors(colors: readonly string[] | null): void {
+        this.coverColors = colors;
+        if (this.tuning.colorMode === 'cover') this.applyColors(false);
     }
 
     /** 关键词只交给主歌词，词云和粒子不接入。 */
@@ -237,6 +245,9 @@ export class SkylineEngine {
         if (this.sungEnd.step(realDt)) this.root.style.setProperty('--sk-sung-end', this.sungEnd.hex);
         if (this.unsung.step(realDt)) this.root.style.setProperty('--sk-unsung', this.unsung.hex);
         if (this.glow.step(realDt)) this.root.style.setProperty('--sk-glow-color', this.glow.hex);
+        for (let i = 0; i < 3; i++) {
+            if (this.haze[i].step(realDt)) this.root.style.setProperty(`--sk-haze-${i + 1}`, this.haze[i].hex);
+        }
         if (this.fieldTint.step(realDt)) this.field.setColor(this.fieldTint.hex);
 
         this.center.update(t, playing);
@@ -291,12 +302,13 @@ export class SkylineEngine {
 
     /** 目标配色变了（换预设 / 换主题）：更新过渡目标；粒子颜色重建贴图，所以只在目标变化时调 */
     private applyColors(immediate: boolean): void {
-        const palette = resolveSkylinePalette(this.tuning.colorMode, this.themeColors);
+        const palette = resolveSkylinePalette(this.tuning.colorMode, this.themeColors, this.coverColors);
         this.sung.set(palette.sung, immediate);
         this.sungEnd.set(palette.sungEnd, immediate);
         this.unsung.set(palette.unsung, immediate);
         this.glow.set(palette.glow, immediate);
         this.fieldTint.set(palette.field, immediate);
+        for (let i = 0; i < 3; i++) this.haze[i].set(palette.haze[i], immediate);
         const sparkColors = palette.sparks.join(',');
         if (sparkColors !== this.sparkColors) {
             this.sparkColors = sparkColors;
@@ -312,6 +324,7 @@ export class SkylineEngine {
         st.setProperty('--sk-sung-end', this.sungEnd.hex);
         st.setProperty('--sk-unsung', this.unsung.hex);
         st.setProperty('--sk-glow-color', this.glow.hex);
+        for (let i = 0; i < 3; i++) st.setProperty(`--sk-haze-${i + 1}`, this.haze[i].hex);
         this.field.setColor(this.fieldTint.hex);
     }
 
