@@ -58,9 +58,13 @@ const getErrorMessage = (error: unknown) => {
 /** What our web theme routes answer when the deployment has no key; they say it for nothing else. */
 const WEB_ROUTE_WITHOUT_KEY = 'Server configuration error';
 
+// Web 路由不可用时也让现有缺密钥分支回退到封面取色，不影响桌面桥接错误。
+class WebThemeUnavailableError extends Error {}
+
 export const isMissingAiApiKeyError = (error: unknown) => {
   const message = getErrorMessage(error);
-  return message === WEB_ROUTE_WITHOUT_KEY
+  return error instanceof WebThemeUnavailableError
+    || message === WEB_ROUTE_WITHOUT_KEY
     || (/(?:openai_api_key|gemini_api_key|api key)/i.test(message)
       && /(?:not configured|missing|configure)/i.test(message));
 };
@@ -82,14 +86,19 @@ export const generateThemeFromLyrics = async (
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ lyricsText, ...options }),
-    });
+    }).catch(() => { throw new WebThemeUnavailableError('Failed to generate theme'); });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to generate theme');
+      const errorData = await response.json().catch(() => {
+        throw new WebThemeUnavailableError('Failed to generate theme');
+      });
+      const ErrorType = response.status === 404 || response.status === 405 ? WebThemeUnavailableError : Error;
+      throw new ErrorType(errorData?.error || 'Failed to generate theme');
     }
 
-    const dualTheme = await response.json();
+    const dualTheme = await response.json().catch(() => {
+      throw new WebThemeUnavailableError('Failed to generate theme');
+    });
     return applyStoredAnimationIntensityToDualTheme(sanitizeDualTheme(dualTheme as DualTheme));
   } catch (error) {
     console.error("Failed to generate theme via API:", error);
