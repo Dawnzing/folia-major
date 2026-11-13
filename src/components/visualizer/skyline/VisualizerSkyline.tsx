@@ -113,7 +113,7 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
             preview: init.preview,
             renderScale: init.renderScale,
         });
-        engine.setThemeColors(init.theme.accentColor, init.theme.primaryColor, true);
+        engine.setThemeColors(init.theme, true);
         engine.setLines(init.skyLines, init.songTitle, init.songArtist);
         engineRef.current = engine;
         let raf = 0;
@@ -151,9 +151,13 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     }, [skyLines, songTitle, songArtist]);
 
     useEffect(() => {
-        // 跟随主题色时：强调色作已唱色，主色作未唱色
-        engineRef.current?.setThemeColors(theme.accentColor, theme.primaryColor);
-    }, [theme.accentColor, theme.primaryColor]);
+        // 跟随主题色时：强调色作已唱色，主色作未唱色，次色参与已唱渐变的第二色
+        engineRef.current?.setThemeColors({
+            accentColor: theme.accentColor,
+            primaryColor: theme.primaryColor,
+            secondaryColor: theme.secondaryColor,
+        });
+    }, [theme.accentColor, theme.primaryColor, theme.secondaryColor]);
 
     useEffect(() => {
         engineRef.current?.setFont(fontStack, fontWeight, fontStackJa);
