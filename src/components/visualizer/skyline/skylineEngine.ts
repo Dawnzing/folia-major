@@ -3,6 +3,7 @@ import { Canvas2DWordField } from './canvas2DWordField';
 import { EASINGS } from './easing';
 import { createSkylineBeatState, stepSkylineBassBeat, stepSkylineSmartBeat, type SkylineSmartBeat } from './skylineBeatFx';
 import { Sparks } from './sparks';
+import { resolveSkylinePalette, type SkylineThemeColors } from './skylinePalette';
 import type { SkyLine } from './skylineLyrics';
 import type { SkylineTuning } from './types';
 import type { LyricRenderScale } from '../../../types';
@@ -30,8 +31,6 @@ export interface SkylineEngineOptions {
     renderScale?: LyricRenderScale;
 }
 
-const SKYLINE_SUNG = '#ff7a6b';
-const SKYLINE_UNSUNG = '#f7f3ee';
 // 预览的样式选择器把 16:9 舞台裁进 16:10，左右各少约 5%：两侧词云给左右各留 8% 安全边
 // （主歌词宽度不放宽：放宽会把两侧词云挤到边上，小图里长句本来也看不清，构图更重要）
 const PREVIEW_EDGE_MARGIN = 0.08;
@@ -89,10 +88,17 @@ export class SkylineEngine {
     private readonly ro: ResizeObserver;
     private readonly preview: boolean;
     private tuning: SkylineTuning;
-    private readonly sung = new ColorTween(SKYLINE_SUNG);
-    private readonly unsung = new ColorTween(SKYLINE_UNSUNG);
-    private themeSung = SKYLINE_SUNG;
-    private themeUnsung = SKYLINE_UNSUNG;
+    // 配色：四个颜色各自过渡（换配色 / 换主题时平滑过渡，不跳变）
+    private readonly sung: ColorTween;
+    private readonly sungEnd: ColorTween;
+    private readonly unsung: ColorTween;
+    private readonly glow: ColorTween;
+    /** 两侧词云的颜色也过渡：它和已唱色一起变化，跳一下很明显 */
+    private readonly fieldTint: ColorTween;
+    /** 宿主的主题色（tuning.colorMode 为 theme 时使用） */
+    private themeColors: SkylineThemeColors | null = null;
+    /** 上一次交给粒子的颜色：setColors 会重建贴图，只在目标配色变化时调 */
+    private sparkColors = '';
     private lastPulse = -1;
     /** 上一帧的歌词时间：用来识别换歌 / 跳转（粒子要清尾迹） */
     private lastT = Number.NaN;
@@ -115,6 +121,13 @@ export class SkylineEngine {
         options: SkylineEngineOptions = {},
     ) {
         this.tuning = tuning;
+        // 初始配色：theme 模式此时还没有宿主的主题色，先按兜底值起步，挂载后立刻由 setThemeColors 覆盖
+        const initialPalette = resolveSkylinePalette(tuning.colorMode, null);
+        this.sung = new ColorTween(initialPalette.sung);
+        this.sungEnd = new ColorTween(initialPalette.sungEnd);
+        this.unsung = new ColorTween(initialPalette.unsung);
+        this.glow = new ColorTween(initialPalette.glow);
+        this.fieldTint = new ColorTween(initialPalette.field);
         this.preview = options.preview ?? false;
         this.root = document.createElement('div');
         this.root.className = 'sk-root';
@@ -127,7 +140,7 @@ export class SkylineEngine {
         this.setFontVars(font, fontJa, weight);
 
         this.center = new CenterLyrics(this.centerHost);
-        this.field = new Canvas2DWordField(this.fieldCanvas, SKYLINE_SUNG, font, fontJa, weight);
+        this.field = new Canvas2DWordField(this.fieldCanvas, initialPalette.field, font, fontJa, weight);
         this.field.setRenderScale(options.renderScale ?? 1);
         this.sparks = new Sparks();
         this.field.overlays.push((ctx, dpr) => this.sparks.render(ctx, dpr)); // 粒子画在词云同一块画布上
@@ -150,10 +163,9 @@ export class SkylineEngine {
         this.resetSparks();
     }
 
-    /** 宿主的主题色（tuning.colorMode 为 theme 时使用） */
-    setThemeColors(sung: string, unsung: string, immediate = false): void {
-        this.themeSung = sung;
-        this.themeUnsung = unsung;
+    /** 宿主的主题色（tuning.colorMode 为 theme 时使用；secondaryColor 参与已唱渐变的第二色） */
+    setThemeColors(theme: SkylineThemeColors, immediate = false): void {
+        this.themeColors = theme;
         this.applyColors(immediate);
     }
 
@@ -215,9 +227,12 @@ export class SkylineEngine {
             this.lastPulse = pulse;
         }
 
-        const s = this.sung.step(realDt);
-        const u = this.unsung.step(realDt);
-        if (s || u) this.writeColors();
+        // 颜色只在真的变了的时候写：CSS 变量会被子树继承，逐帧无脑写会让整个歌词子树重算样式
+        if (this.sung.step(realDt)) this.root.style.setProperty('--sk-sung', this.sung.hex);
+        if (this.sungEnd.step(realDt)) this.root.style.setProperty('--sk-sung-end', this.sungEnd.hex);
+        if (this.unsung.step(realDt)) this.root.style.setProperty('--sk-unsung', this.unsung.hex);
+        if (this.glow.step(realDt)) this.root.style.setProperty('--sk-glow-color', this.glow.hex);
+        if (this.fieldTint.step(realDt)) this.field.setColor(this.fieldTint.hex);
 
         this.center.update(t, playing);
         this.sparks.update(playDt, head);
@@ -269,18 +284,30 @@ export class SkylineEngine {
         this.root.style.setProperty('--sk-weight-light', String(Math.max(100, weight - 200)));
     }
 
+    /** 目标配色变了（换预设 / 换主题）：更新过渡目标；粒子颜色重建贴图，所以只在目标变化时调 */
     private applyColors(immediate: boolean): void {
-        const theme = this.tuning.colorMode === 'theme';
-        this.sung.set(theme ? this.themeSung : SKYLINE_SUNG, immediate);
-        this.unsung.set(theme ? this.themeUnsung : SKYLINE_UNSUNG, immediate);
+        const palette = resolveSkylinePalette(this.tuning.colorMode, this.themeColors);
+        this.sung.set(palette.sung, immediate);
+        this.sungEnd.set(palette.sungEnd, immediate);
+        this.unsung.set(palette.unsung, immediate);
+        this.glow.set(palette.glow, immediate);
+        this.fieldTint.set(palette.field, immediate);
+        const sparkColors = palette.sparks.join(',');
+        if (sparkColors !== this.sparkColors) {
+            this.sparkColors = sparkColors;
+            this.sparks.setColors(palette.sparks);
+        }
         if (immediate) this.writeColors();
     }
 
+    /** 一次性写入全部颜色变量（构造、立即生效、换配色时用） */
     private writeColors(): void {
-        const sung = this.sung.hex;
-        this.root.style.setProperty('--sk-sung', sung);
-        this.root.style.setProperty('--sk-unsung', this.unsung.hex);
-        this.field.setColor(sung);
+        const st = this.root.style;
+        st.setProperty('--sk-sung', this.sung.hex);
+        st.setProperty('--sk-sung-end', this.sungEnd.hex);
+        st.setProperty('--sk-unsung', this.unsung.hex);
+        st.setProperty('--sk-glow-color', this.glow.hex);
+        this.field.setColor(this.fieldTint.hex);
     }
 
     private applyTuning(initial: boolean): void {
