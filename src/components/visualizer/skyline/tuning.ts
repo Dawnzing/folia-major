@@ -25,6 +25,7 @@ const resolve = (values: Partial<SkylineTuning>, base: SkylineTuning): SkylineTu
     }
     if (typeof values.emphasize === 'boolean') out.emphasize = values.emphasize;
     if (typeof values.keywordColors === 'boolean') out.keywordColors = values.keywordColors;
+    if (typeof values.hazeDrift === 'boolean') out.hazeDrift = values.hazeDrift;
     const easing = SKYLINE_EASINGS.find(e => e === values.easing);
     if (easing) out.easing = easing;
     const colorMode = SKYLINE_COLOR_MODES.find(m => m === values.colorMode);
@@ -39,6 +40,7 @@ const resolve = (values: Partial<SkylineTuning>, base: SkylineTuning): SkylineTu
 const modKeys: { [K in keyof SkylineTuning]?: VisualizerModTuningKey } = {
     emphasize: MOD_SWITCH,
     keywordColors: MOD_SWITCH,
+    hazeDrift: MOD_SWITCH,
     easing: modChoice(SKYLINE_EASINGS),
     colorMode: modChoice(SKYLINE_COLOR_MODES),
     fontMode: modChoice(SKYLINE_FONT_MODES),

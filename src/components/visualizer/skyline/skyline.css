@@ -25,7 +25,7 @@
     --sk-switch-dur: 0.75s; /* 换句时长，与两侧词云共用 */
     --sk-switch-ease: cubic-bezier(0.3, 0, 0, 1); /* 换句曲线，与两侧词云共用 */
     --sk-fade-width: 0.5; /* 填色过渡带宽度（字高） */
-    --sk-glow: 0.1; /* 背景光晕强度 */
+    --sk-glow: 0.25; /* 背景柔光强度（三团朦胧光晕，以及中央一点微光） */
     --sk-font: serif;
     --sk-font-ja: serif;
     --sk-weight: 700; /* 由 resolveThemeFontWeight 决定，主歌词与两侧词云共用 */
@@ -35,23 +35,80 @@
     inset: 0;
     overflow: hidden;
     pointer-events: none;
-    /* 两层渐变用 background-image：用 background 简写会把上面声明的黑底重置成透明 */
+    /* 两层渐变用 background-image：用 background 简写会把上面声明的黑底重置成透明。
+       中央只留一点微光（三团朦胧光晕由 .sk-haze 提供，见下），避免两处叠加过亮 */
     background-image:
         radial-gradient(
             55% 45% at 50% 50%,
-            color-mix(in srgb, var(--sk-glow-color, var(--sk-sung)) calc(var(--sk-glow) * 100%), transparent),
+            color-mix(in srgb, var(--sk-glow-color, var(--sk-sung)) calc(var(--sk-glow) * 35%), transparent),
             transparent 72%
         ),
         radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.65));
 }
 
-/* 跟随背景时保留晕影，并在主歌词后叠加柔和暗区。 */
+/* ---------- 朦胧光晕 ---------- */
+
+/* 三团很大、很暗的柔光，铺在词云与主歌词之下：左上、右中、下偏左，中间留暗，像隔着雾看到的远处灯光。
+   颜色来自当前配色（--sk-haze-1/2/3），强度乘 --sk-glow。漂移只写 transform，由合成器跑，不是逐帧 JS。 */
+.sk-root .sk-haze {
+    position: absolute;
+    /* 比视口略大：漂移和缩放时不会露出边缘 */
+    inset: -8%;
+    pointer-events: none;
+    background-image:
+        radial-gradient(
+            48% 44% at 22% 26%,
+            color-mix(in srgb, var(--sk-haze-1, var(--sk-sung)) calc(var(--sk-glow) * 100%), transparent),
+            transparent 72%
+        ),
+        radial-gradient(
+            52% 48% at 82% 44%,
+            color-mix(in srgb, var(--sk-haze-2, var(--sk-sung)) calc(var(--sk-glow) * 100%), transparent),
+            transparent 74%
+        ),
+        radial-gradient(
+            56% 50% at 38% 86%,
+            color-mix(in srgb, var(--sk-haze-3, var(--sk-sung)) calc(var(--sk-glow) * 100%), transparent),
+            transparent 76%
+        );
+}
+
+/* 只在这一层慢慢漂移：一圈约 40 秒，平移几个百分点 + 极小幅缩放 */
+.sk-root.sk-haze-drift .sk-haze {
+    animation: sk-haze-drift 40s ease-in-out infinite;
+}
+@keyframes sk-haze-drift {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+    33% {
+        transform: translate3d(-1.4%, 1.6%, 0) scale(1.03);
+    }
+    66% {
+        transform: translate3d(1.6%, -1.2%, 0) scale(1.025);
+    }
+}
+
+/* 系统减少动态效果、样式选择器预览小图（引擎不加漂移类）时静止 */
+@media (prefers-reduced-motion: reduce) {
+    .sk-root.sk-haze-drift .sk-haze {
+        animation: none;
+    }
+}
+
+/* 跟随 Folia 背景时由背景自己提供画面，这一层隐藏 */
+.sk-follow-backdrop .sk-haze {
+    display: none;
+}
+
+/* 跟随背景时保留晕影，并在主歌词后叠加柔和暗区。中央光晕系数 20%：默认光晕强度从 0.1 提到 0.25 后，这条路径的亮度保持原来的 5%。 */
 .sk-follow-backdrop .sk-root {
     background-color: transparent;
     background-image:
         radial-gradient(
             55% 45% at 50% 50%,
-            color-mix(in srgb, var(--sk-glow-color, var(--sk-sung)) calc(var(--sk-glow) * 50%), transparent),
+            color-mix(in srgb, var(--sk-glow-color, var(--sk-sung)) calc(var(--sk-glow) * 20%), transparent),
             transparent 72%
         ),
         radial-gradient(ellipse 50% 28% at 50% 50%, rgba(0, 0, 0, 0.58), transparent 100%),

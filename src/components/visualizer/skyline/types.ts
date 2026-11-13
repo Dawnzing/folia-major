@@ -56,8 +56,10 @@ export interface SkylineTuning {
     // ---- 颜色 ----
     /** skyline：天际原色（珊瑚红 / 暖白）；theme：跟随 Folia 的主题色；aurora / neon / ice：极光 / 霓虹 / 冰蓝预设 */
     colorMode: SkylineColorMode;
-    /** 背景中央的主题色光晕强度 */
+    /** 背景柔光强度：三团朦胧光晕的透明度，中央那点微光也按它的一小部分 */
     glow: number;
+    /** 背景光晕是否缓慢漂移（关掉时三团光晕静止） */
+    hazeDrift: boolean;
     /** 已唱部分双色渐变强度（0 = 单色） */
     sungGradient: number;
     /** 跟随主题时用 AI 主题的关键词配色 */
@@ -89,7 +91,8 @@ export const DEFAULT_SKYLINE_TUNING: SkylineTuning = {
     backdrop: 'skyline',
     backdropDim: 0.35,
     colorMode: 'cover',
-    glow: 0.1,
+    glow: 0.25,
+    hazeDrift: true,
     sungGradient: 0.6,
     keywordColors: true,
 };
@@ -117,7 +120,7 @@ export const SKYLINE_RANGES: Record<NumberKey, { min: number; max: number; step:
     sparkRate: { min: 0, max: 300, step: 1, integer: true },
     reactStrength: { min: 0, max: 2, step: 0.05 },
     backdropDim: { min: 0, max: 0.8, step: 0.01 },
-    glow: { min: 0, max: 0.4, step: 0.01 },
+    glow: { min: 0, max: 0.6, step: 0.01 },
     sungGradient: { min: 0, max: 1, step: 0.01 },
 };
 

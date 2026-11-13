@@ -80,6 +80,8 @@ class ColorTween {
 
 export class SkylineEngine {
     readonly root: HTMLDivElement;
+    /** 三团朦胧光晕（背景柔光），铺在词云画布之下 */
+    private readonly hazeLayer: HTMLDivElement;
     private readonly fieldCanvas: HTMLCanvasElement;
     private readonly centerHost: HTMLDivElement;
     private readonly center: CenterLyrics;
@@ -134,11 +136,13 @@ export class SkylineEngine {
         this.preview = options.preview ?? false;
         this.root = document.createElement('div');
         this.root.className = 'sk-root';
+        this.hazeLayer = document.createElement('div');
+        this.hazeLayer.className = 'sk-haze';
         this.fieldCanvas = document.createElement('canvas');
         this.fieldCanvas.className = 'sk-layer sk-field';
         this.centerHost = document.createElement('div');
         this.centerHost.className = 'sk-layer sk-center';
-        this.root.append(this.fieldCanvas, this.centerHost);
+        this.root.append(this.hazeLayer, this.fieldCanvas, this.centerHost);
         container.append(this.root);
         this.setFontVars(font, fontJa, weight);
 
@@ -368,6 +372,8 @@ export class SkylineEngine {
         st.setProperty('--sk-switch-ease', EASINGS[t.easing].css);
         st.setProperty('--sk-fade-width', String(t.fadeWidth));
         st.setProperty('--sk-glow', String(t.glow));
+        // 漂移类只在设置变化时写：动画本身由 CSS 跑，预览小图保持静止
+        this.root.classList.toggle('sk-haze-drift', t.hazeDrift && !this.preview);
         st.setProperty('--sk-sung-gradient', String(t.sungGradient));
         this.applyColors(initial);
         if (structural) c.rebuild();

@@ -825,7 +825,7 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "type": "choice",
     },
     "glow": {
-      "max": 0.4,
+      "max": 0.6,
       "min": 0,
       "type": "number",
     },
@@ -833,6 +833,9 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "max": 1.6,
       "min": 1,
       "type": "number",
+    },
+    "hazeDrift": {
+      "type": "boolean",
     },
     "interludeMin": {
       "max": 10,

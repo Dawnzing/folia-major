@@ -119,6 +119,11 @@ const SkylineSettingsPanel: React.FC<VisualizerSettingsPanelProps<SkylineTuning>
                     />
                 </Row>
                 {slider('glow')}
+                <ToggleRow
+                    label={t('options.skylineHazeDrift')}
+                    checked={tuning.hazeDrift}
+                    onChange={(hazeDrift: boolean) => onTuningChange({ hazeDrift })}
+                />
                 {slider('sungGradient')}
                 <ToggleRow
                     label={t('options.skylineKeywordColors')}
