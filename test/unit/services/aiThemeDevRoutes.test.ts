@@ -6,6 +6,12 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     aiThemeDevRoutesPlugin,
+    aiThemeSecrets,
+    installAiThemeConsoleRedaction,
+    isSameOriginRequest,
+    redactAiThemeConsoleArgs,
+    redactAiThemeJson,
+    redactAiThemeSecrets,
     callNodeThemeHandler,
     callWebThemeHandler,
     createAiThemeMiddleware,
@@ -219,5 +225,92 @@ describe('dev route response failures', () => {
             expect(next).toHaveBeenCalledOnce();
             expect(output.status).toBe(0);
         }
+    });
+});
+
+describe('dev route secret and origin protection', () => {
+    it('redacts keys a provider echoes back in its error before the browser sees them', async () => {
+        const middleware = createAiThemeMiddleware(ENV, {
+            gemini: async (_req, res) => { res.status(401).json({ error: `Invalid key ${ENV.GEMINI_API_KEY}` }); },
+            openai: async () => Response.json({ error: `bad token ${ENV.OPENAI_API_KEY} rejected` }, { status: 401 }),
+        });
+        for (const route of ROUTES) {
+            const { output, res } = reply();
+            await middleware(request(route), res, vi.fn());
+            expect(output.status).toBe(401);
+            expect(output.text).not.toContain(ENV.GEMINI_API_KEY);
+            expect(output.text).not.toContain(ENV.OPENAI_API_KEY);
+            expect(output.text).toContain('***');
+        }
+    });
+
+    it('protects every non-empty key, including short ones and ones JSON would escape', () => {
+        expect(aiThemeSecrets({ GEMINI_API_KEY: ' ', OPENAI_API_KEY: 'short' })).toEqual(['short']);
+        expect(redactAiThemeSecrets('a key-123456 b key-123456', ['key-123456'])).toBe('a *** b ***');
+        const quoted = 'k"e\\y';
+        const out = JSON.parse(JSON.stringify(redactAiThemeJson({ error: `bad ${quoted}`, list: [quoted], [quoted]: 1 }, [quoted])));
+        expect(JSON.stringify(out)).not.toContain('e\\\\y');
+        expect(out).toEqual({ error: 'bad ***', list: ['***'], '***': 1 });
+    });
+
+    it('rejects browser requests from another local origin but allows tools without Origin', async () => {
+        expect(isSameOriginRequest(undefined, 'localhost:3000')).toBe(true);
+        expect(isSameOriginRequest('http://localhost:3000', 'localhost:3000')).toBe(true);
+        expect(isSameOriginRequest('http://localhost:5173', 'localhost:3000')).toBe(false);
+        expect(isSameOriginRequest('not a url', 'localhost:3000')).toBe(false);
+        const handler = vi.fn();
+        const middleware = createAiThemeMiddleware(ENV, { gemini: handler, openai: handler });
+        const { output, res } = reply();
+        await middleware(request(ROUTES[0], { headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', host: 'localhost:3000' } }), res, vi.fn());
+        expect(output.status).toBe(403);
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('redacts the log line console would actually print, whatever form the key takes', () => {
+        const key = ENV.OPENAI_API_KEY;
+        const secrets = new Set([key]);
+        const out = (...args: unknown[]) => redactAiThemeConsoleArgs(args, secrets).map(String).join(' ');
+        const nested: Record<string, unknown> = { nested: { authorization: key }, list: [key] };
+        nested.self = nested;
+        for (const line of [
+            out(nested),
+            out('%j', { a: { b: { c: { d: { e: { f: { g: { h: { i: { j: key } } } } } } } } } }),
+            out([...Array.from({ length: 150 }, (_, i) => i), key]),
+            out('%s', { toString: () => key }),
+            out(`[ai] failed: ${key}`),
+        ]) {
+            expect(line).not.toContain(key);
+            expect(line).toContain('***');
+        }
+        // 调用者的对象不被修改
+        expect((nested.nested as { authorization: string }).authorization).toBe(key);
+        // 带反斜杠 / 引号的密钥，转义后的写法也要换掉
+        const odd = 'sk\\odd"key-123';
+        const oddLine = redactAiThemeConsoleArgs([{ token: odd }, '%j', { token: odd }], new Set([odd])).map(String).join(' ');
+        expect(oddLine).not.toContain('odd');
+        // Error 的堆栈保留；没有密钥的参数原样交回
+        const leaky = redactAiThemeConsoleArgs([new Error(`upstream said ${key}`)], secrets).map(String).join(' ');
+        expect(leaky).not.toContain(key);
+        expect(leaky).toContain('at ');
+        const clean = { status: 401 };
+        const plain = new Error('no secrets here');
+        const passed = redactAiThemeConsoleArgs([clean, plain], secrets);
+        expect(passed[0]).toBe(clean);
+        expect(passed[1]).toBe(plain);
+    });
+
+    it('wraps console once per process and adds keys from later configurations', () => {
+        installAiThemeConsoleRedaction(['first-key-aaaa']);
+        const wrapped = console.warn;
+        installAiThemeConsoleRedaction(['second-key-bbbb']);
+        expect(console.warn).toBe(wrapped);
+        const state = (globalThis as Record<symbol, { secrets: Set<string> } | undefined>)[Symbol.for('folia.aiThemeDevRoutes.consoleRedaction')];
+        expect(state && [...state.secrets]).toEqual(expect.arrayContaining(['first-key-aaaa', 'second-key-bbbb']));
+    });
+
+    it('compares the full origin, scheme included', () => {
+        expect(isSameOriginRequest('https://localhost:3000', 'localhost:3000')).toBe(false);
+        expect(isSameOriginRequest('https://localhost:3000', 'localhost:3000', true)).toBe(true);
+        expect(isSameOriginRequest('file://localhost:3000', 'localhost:3000')).toBe(false);
     });
 });
