@@ -60,8 +60,8 @@ export class Sparks {
     private readonly sparks: Spark[] = [];
     private sprites: HTMLCanvasElement[] = [];
     private carry = 0;
-    /** 律动输入：energy 调生成速率，onset 时额外爆发一簇 */
-    pulse = { energy: 0.5, beat: 0, onset: false, strength: 1 };
+    /** 律动输入：energy 调生成速率，burst 是一击额外爆发的粒子数（已乘效果强度，未乘律动强度） */
+    pulse = { energy: 0.5, burst: 0, strength: 1 };
     private time = 0;
 
     constructor() {
@@ -89,11 +89,11 @@ export class Sparks {
         const p = this.params;
 
         if (head && dt > 0) {
-            const { energy, beat, onset, strength } = this.pulse;
+            const { energy, burst, strength } = this.pulse;
             const rateMul = 1 + (0.45 + 1.1 * energy - 1) * strength;
             // 粒子已满额就不再积欠：否则恢复播放或降帧后会突然补发一大簇
             if (this.sparks.length < MAX) {
-                this.carry = Math.min(MAX_CARRY, this.carry + p.rate * rateMul * dt + (onset ? 14 * beat * strength : 0));
+                this.carry = Math.min(MAX_CARRY, this.carry + p.rate * rateMul * dt + Math.max(0, burst) * strength);
             } else {
                 this.carry = 0;
             }

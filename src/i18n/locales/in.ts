@@ -3406,6 +3406,8 @@ export default {
     "beatEffect_machiDrumRippleDesc": "Mengikuti drum yang dipisahkan HTDemucs: setiap kick memancarkan satu riak di atas tanah basah dari bawah layar lirik, menggoyangkan pantulannya; saat tanah kering, genangan cahayanya yang melonjak.",
     "beatEffect_machiScreenFlash": "Kilat Layar",
     "beatEffect_machiScreenFlashDesc": "Mengikuti drum yang dipisahkan HTDemucs: setiap snare perlahan menerangi satu bagian layar lirik lalu meredup, bergantian di tempat yang berbeda; snare yang rapat pun hanya membuatnya naik turun dengan lembut, tidak berkedip cepat.",
+    "beatEffect_skylineBeatSparks": "Percikan Ketukan",
+    "beatEffect_skylineBeatSparksDesc": "Mengikuti ketukan yang dianalisis beat_this: percikan memancar sekelompok di atas kata yang sedang dinyanyikan pada setiap ketukan, lebih banyak dan lebih terang pada ketukan pertama tiap birama; awan kata di kedua sisi tidak mengikuti ketukan dan terus bergerak tenang.",
     "lumiereHideTrails": "Sembunyikan garis lintasan",
     "lumiereHideTrailsHint": "Menyembunyikan semua garis lintasan lirik, termasuk tata letak silang dan perubahan orientasi. Lirik tetap terbang mengikuti lintasan yang sama dan transisi mulus tetap berjalan.",
     "lumiereSeamlessTransitions": "Transisi mulus",

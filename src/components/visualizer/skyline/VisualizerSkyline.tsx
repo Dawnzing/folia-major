@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
+import { getBeatEffectStrength, getBeatFxFiredCounts, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
 import { resolveThemeFontStack, resolveThemeFontWeight } from '../../../utils/fontStacks';
 import { getLineRenderEndTime } from '../../../utils/lyrics/renderHints';
 import { DEFAULT_SUBTITLE_OVERLAY_LAYOUT, withSubtitleOverlayUpcomingPreview } from '../../../utils/lyrics/subtitleOverlayLayout';
@@ -9,6 +11,7 @@ import VisualizerShell from '../VisualizerShell';
 import VisualizerSubtitleOverlay from '../VisualizerSubtitleOverlay';
 import { resolveSubtitleFontSizes } from '../subtitleFontSizes';
 import { SkylineEngine } from './skylineEngine';
+import { resolveSkylineBeatFire, type SkylineBeatCounts, type SkylineBeatFire, type SkylineSmartBeat } from './skylineBeatFx';
 import { fromFoliaLines } from './skylineLyrics';
 import skylineTuning from './tuning';
 import { SKYLINE_FONT_STACK, SKYLINE_FONT_STACK_JA } from './types';
@@ -22,6 +25,17 @@ import { SKYLINE_FONT_STACK, SKYLINE_FONT_STACK_JA } from './types';
  * 预览时钟和引擎内部按 0～1 计算（与 sonnetShotMg.ts 同一写法）。
  */
 const normalizeAudioLevel = (value: number) => Math.min(1, Math.max(0, value > 1 ? value / 255 : value));
+
+/**
+ * 这一帧的智能拍点输入（skyline.beatSparks）。静态模式、暂停、效果关着或拍点没就绪时为 null，
+ * 引擎回到自己的低频起音检测：关掉智能动感时的画面与接入之前一样。
+ */
+const resolveSmartBeat = (fire: SkylineBeatFire, staticMode: boolean, paused: boolean): SkylineSmartBeat | null => {
+    if (staticMode || paused || !isBeatFxReady()) return null;
+    const strength = getBeatEffectStrength(BEAT_EFFECT_IDS.skylineBeatSparks);
+    if (strength <= 0) return null;
+    return { strength, beat: fire.beat, downbeat: fire.downbeat };
+};
 
 const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     currentTime,
@@ -43,6 +57,7 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     hideTranslationSubtitle = false,
     subtitleOverlayLayout,
     isPreviewMode = false,
+    staticMode = false,
     songTitle,
     songArtist,
     visualizerTunings,
@@ -77,13 +92,13 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     const subtitleLayout = withSubtitleOverlayUpcomingPreview(subtitleOverlayLayout ?? DEFAULT_SUBTITLE_OVERLAY_LAYOUT, false);
 
     // 逐帧循环读的输入放在 ref 里：MotionValue 换了对象（换歌交接）也不用重建引擎
-    const live = useRef({ currentTime, audioPower, audioBands, paused, showText });
+    const live = useRef({ currentTime, audioPower, audioBands, paused, showText, staticMode });
     // 挂载时要用的离散输入的最新值
     const initial = useRef({
         effectiveTuning, fontStack, fontStackJa, fontWeight, skyLines, songTitle, songArtist, theme, preview: isPreviewMode, renderScale,
     });
     useLayoutEffect(() => {
-        live.current = { currentTime, audioPower, audioBands, paused, showText };
+        live.current = { currentTime, audioPower, audioBands, paused, showText, staticMode };
         initial.current = {
             effectiveTuning, fontStack, fontStackJa, fontWeight, skyLines, songTitle, songArtist, theme, preview: isPreviewMode, renderScale,
         };
@@ -103,15 +118,22 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
         engineRef.current = engine;
         let raf = 0;
         let last = performance.now();
+        // 上一帧的累计拍数（只增不减，跨歌、跳转都算数）：隐藏歌词时也照旧跟上，
+        // 否则恢复显示时会把隐藏期间攒下的拍一次性爆出来
+        let fired: SkylineBeatCounts | null = null;
         const tick = (now: number) => {
             const dt = (now - last) / 1000;
             last = now;
             const v = live.current;
+            const counts = getBeatFxFiredCounts();
+            const fire = resolveSkylineBeatFire(fired, counts);
+            fired = { beats: counts.beats, downbeats: counts.downbeats };
             // 宿主隐藏歌词时整个 frame 跳过（不更新、不画）；恢复时由下面的 effect 补画一帧
             if (v.showText) {
                 engine.frame(v.currentTime.get(), dt, !v.paused, {
                     energy: normalizeAudioLevel(v.audioPower.get()),
                     bass: normalizeAudioLevel(v.audioBands.bass.get()),
+                    smart: resolveSmartBeat(fire, v.staticMode, v.paused),
                 });
             }
             raf = requestAnimationFrame(tick);

@@ -3170,6 +3170,8 @@ export default {
     "beatEffect_machiDrumRippleDesc": "跟着 HTDemucs 分离出的鼓声：底鼓打下时，从歌词屏脚下在湿地面上荡开一圈涟漪，地上的倒影跟着晃；地面干的时候改成地上的光斑跳一下。",
     "beatEffect_machiScreenFlash": "大屏闪拍",
     "beatEffect_machiScreenFlashDesc": "跟着 HTDemucs 分离出的鼓声：每下军鼓在歌词大屏的一处慢慢亮起、再慢慢暗下，先后几下落在不同的位置；军鼓再密也只是柔和地起伏，不会频闪。",
+    "beatEffect_skylineBeatSparks": "随拍星火",
+    "beatEffect_skylineBeatSparksDesc": "跟着 beat_this 分析出的拍点：粒子在每一拍迸发一簇，小节第一拍迸发得更多、正在唱的词的光晕也更亮；两侧的词云不随拍，保持平稳推进。",
     "temperaMotionSection": "动态与调色",
     "temperaDisplaySection": "显示内容",
     "temperaLyricSection": "歌词分镜",

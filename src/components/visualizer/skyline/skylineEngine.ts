@@ -1,6 +1,7 @@
 import { CenterLyrics } from './centerLyrics';
 import { Canvas2DWordField } from './canvas2DWordField';
 import { EASINGS } from './easing';
+import { createSkylineBeatState, stepSkylineBassBeat, stepSkylineSmartBeat, type SkylineSmartBeat } from './skylineBeatFx';
 import { Sparks } from './sparks';
 import type { SkyLine } from './skylineLyrics';
 import type { SkylineTuning } from './types';
@@ -15,6 +16,11 @@ export interface SkylineAudio {
     energy: number;
     /** 低频能量 0～1 */
     bass: number;
+    /**
+     * 智能动感模式的拍点（null = 不可用）：有它时不再用引擎自己的低频起音检测。
+     * 静态模式、暂停、效果关着、拍点没就绪时宿主给 null，画面回到接入之前的样子。
+     */
+    smart?: SkylineSmartBeat | null;
 }
 
 export interface SkylineEngineOptions {
@@ -93,10 +99,8 @@ export class SkylineEngine {
     private disposed = false;
     /** 挂起的下一帧回调（字体加载、布局后重新测量），卸载时一并取消 */
     private readonly rafs = new Set<number>();
-    // 简单的起音检测：低频突然升高视为一拍
-    private bassAvg = 0;
-    private beat = 0;
-    private sinceBeat = 1;
+    // 律动状态：智能拍点或自写的低频起音检测推它（skylineBeatFx.ts）
+    private beat = createSkylineBeatState();
 
     /**
      * @param font 字体栈（resolveThemeFontStack）
@@ -194,11 +198,18 @@ export class SkylineEngine {
 
         // 律动：只作用于粒子和光晕；两侧词云不接律动（原视频里两句之间是静止的）
         const strength = this.tuning.reactStrength;
-        this.detectBeat(audio.bass, playDt);
-        Object.assign(this.sparks.pulse, { energy: audio.energy, beat: this.beat, onset: this.sinceBeat === 0, strength });
+        const beatFrame = audio.smart
+            ? stepSkylineSmartBeat(this.beat, audio.smart, audio.smart.strength, playDt)
+            : stepSkylineBassBeat(this.beat, audio.bass, playDt);
+        this.beat = beatFrame.state;
+        Object.assign(this.sparks.pulse, {
+            energy: audio.energy,
+            burst: beatFrame.burst,
+            strength,
+        });
         // 只给正在唱的词的光晕用：量化到 0.1 一档并只写在主歌词层上。--sk-pulse 会被继承，
         // 每帧都写（低频归一化后几乎每帧在变）会让整个歌词子树逐帧重算样式，实测掉约 10fps
-        const pulse = Math.round(Math.min(1, (this.beat * 0.7 + audio.bass * 0.3) * strength) * 10) / 10;
+        const pulse = Math.round(Math.min(1, (this.beat.env * 0.7 + audio.bass * 0.3) * strength) * 10) / 10;
         if (pulse !== this.lastPulse) {
             this.centerHost.style.setProperty('--sk-pulse', String(pulse));
             this.lastPulse = pulse;
@@ -234,24 +245,11 @@ export class SkylineEngine {
         this.rafs.add(id);
     }
 
-    /** 清粒子尾迹，并重置低频起音检测状态 */
+    /** 清粒子尾迹，并重置律动状态（换歌 / 跳转时旧歌的包络不能带过来） */
     private resetSparks(): void {
         this.sparks.reset();
-        this.bassAvg = 0;
-        this.beat = 0;
-        this.sinceBeat = 1;
+        this.beat = createSkylineBeatState();
         this.lastPulse = -1;
-    }
-
-    private detectBeat(bass: number, dt: number): void {
-        this.beat *= Math.exp(-dt * 5);
-        this.sinceBeat = dt > 0 ? this.sinceBeat + dt : this.sinceBeat;
-        if (dt <= 0) return;
-        this.bassAvg += (bass - this.bassAvg) * (1 - Math.exp(-dt * 2));
-        if (bass > this.bassAvg * 1.35 + 0.05 && this.sinceBeat > 0.22) {
-            this.beat = Math.min(1, (bass - this.bassAvg) * 3);
-            this.sinceBeat = 0;
-        }
     }
 
     /** Canvas 画字不会触发网页字体下载：主动加载天际衬线，到了再刷新词云贴图、重新测量主歌词 */

@@ -60,6 +60,7 @@ export const BEAT_EFFECT_IDS = {
     machiScreenFlash: 'machi.screenFlash',
     nebbiaDrizzleRide: 'nebbia.drizzleRide',
     nebbiaAquaBeat: 'nebbia.aquaBeat',
+    skylineBeatSparks: 'skyline.beatSparks',
 } as const;
 
 /**

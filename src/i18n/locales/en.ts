@@ -3170,6 +3170,8 @@ export default {
     "beatEffect_machiDrumRippleDesc": "On the drums HTDemucs separates: each kick rings a ripple out over the wet ground from under the lyric screen, rocking the reflections; on dry ground the light pools jump instead.",
     "beatEffect_machiScreenFlash": "Screen Flash",
     "beatEffect_machiScreenFlashDesc": "On the drums HTDemucs separates: each snare slowly brightens a patch of the lyric screen and lets it fade, one after another in different places; even dense snares only make it rise and fall gently, never strobe.",
+    "beatEffect_skylineBeatSparks": "Beat Sparks",
+    "beatEffect_skylineBeatSparksDesc": "On the beats beat_this detects: a cluster of sparks bursts above the word being sung on every beat, more of them and a brighter glow on each bar's first beat. The word clouds on both sides never follow the beat and keep drifting steadily.",
     "temperaMotionSection": "Motion & Color",
     "temperaDisplaySection": "Visibility",
     "temperaLyricSection": "Lyric Shots",

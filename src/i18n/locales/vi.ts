@@ -3170,6 +3170,8 @@ export default {
     "beatEffect_machiDrumRippleDesc": "Theo tiếng trống do HTDemucs tách ra: mỗi tiếng kick lan ra một vòng gợn sóng trên mặt đất ướt từ dưới màn hình lời bài hát, làm bóng phản chiếu rung theo; khi mặt đất khô thì các vũng sáng nảy lên thay vào đó.",
     "beatEffect_machiScreenFlash": "Màn hình chớp theo nhịp",
     "beatEffect_machiScreenFlashDesc": "Theo tiếng trống do HTDemucs tách ra: mỗi tiếng snare từ từ làm sáng một vùng trên màn hình lời bài hát rồi dịu đi, lần lượt ở những chỗ khác nhau; dù snare dày đặc, màn hình cũng chỉ sáng lên rồi dịu xuống nhẹ nhàng, không nhấp nháy.",
+    "beatEffect_skylineBeatSparks": "Tia lửa theo nhịp",
+    "beatEffect_skylineBeatSparksDesc": "Theo nhịp do beat_this phân tích: các tia lửa bùng thành một cụm ngay trên từ đang hát ở mỗi phách, nhiều hơn và sáng hơn vào phách đầu của mỗi ô nhịp; đám mây chữ ở hai bên không theo nhịp, vẫn trôi đều.",
     "temperaMotionSection": "Chuyển động & Màu sắc",
     "temperaDisplaySection": "Hiển thị",
     "temperaLyricSection": "Phân cảnh lời",
