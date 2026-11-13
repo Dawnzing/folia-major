@@ -4,6 +4,7 @@ import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { QuickControlToggle } from '../../shared/QuickControlChip';
 import { defineVisualizer, type VisualizerQuickControlsProps } from '../definition';
 import SkylineSettingsPanel from './SkylineSettingsPanel';
+import { skylineBackgroundConfig, skylineShowsBackground } from './skylineBackdrop';
 import type { SkylineTuning } from './types';
 
 const VisualizerSkyline = React.lazy(() => import('./VisualizerSkyline'));
@@ -31,8 +32,9 @@ export default defineVisualizer({
     },
     // 两侧的词来自整句分词：用户保存的切分会改变画面
     usesWordSegmentation: true,
-    // 原效果是纯黑底：不画共用背景（样式自己画黑底和主题色光晕）
-    background: false,
+    // 黑底模式由天际自己画；跟随背景或播放页透明时透出后面。
+    background: skylineBackgroundConfig,
+    showsBackground: skylineShowsBackground,
     // 随拍星火：beat_this 的拍点（智能动感模式开着且就绪时）。每拍在演唱位置上方迸发一簇粒子，
     // 小节第一拍迸发得更多、包络更高（正在唱的那个词的光晕随拍呼吸）；两侧词云不随拍，照旧平稳推进。
     // 关着或拍点没就绪时，引擎回到自己的低频起音检测，画面与接入之前一样。
