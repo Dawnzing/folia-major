@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { Image as ImageIcon, Sparkles } from 'lucide-react';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { QuickControlToggle } from '../../shared/QuickControlChip';
 import { defineVisualizer, type VisualizerQuickControlsProps } from '../definition';
@@ -46,13 +46,24 @@ export default defineVisualizer({
     }],
     render: props => <VisualizerSkyline {...props} />,
     renderSettingsPanel: props => <SkylineSettingsPanel {...props} />,
+    // 快捷开关放在控制面板「歌词样式」一行下面：背景来源要和「背景类型」放在一处，
+    // 否则在面板里换了背景、天际仍铺自己的黑底，看起来就像背景没生效
     renderQuickControls: ({ tuning, onTuningChange, t }: VisualizerQuickControlsProps<SkylineTuning>) => (
-        <QuickControlToggle
-            active={tuning.colorMode === 'theme'}
-            label={t('options.skylineColorModeTheme')}
-            onToggle={() => onTuningChange({ colorMode: tuning.colorMode === 'theme' ? 'skyline' : 'theme' })}
-        >
-            <Sparkles size={14} />
-        </QuickControlToggle>
+        <>
+            <QuickControlToggle
+                active={tuning.backdrop === 'folia'}
+                label={t('options.skylineBackdropFolia')}
+                onToggle={() => onTuningChange({ backdrop: tuning.backdrop === 'folia' ? 'skyline' : 'folia' })}
+            >
+                <ImageIcon size={14} />
+            </QuickControlToggle>
+            <QuickControlToggle
+                active={tuning.colorMode === 'theme'}
+                label={t('options.skylineColorModeTheme')}
+                onToggle={() => onTuningChange({ colorMode: tuning.colorMode === 'theme' ? 'skyline' : 'theme' })}
+            >
+                <Sparkles size={14} />
+            </QuickControlToggle>
+        </>
     ),
 });
