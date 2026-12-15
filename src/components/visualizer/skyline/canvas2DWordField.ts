@@ -46,7 +46,8 @@ export class Canvas2DWordField {
     /** 全局歌词分辨率挡位（「动画与性能」），叠在样式自己的默认像素密度上 */
     private renderScale: LyricRenderScale = 1;
     private layout: StageLayout | null = null;
-    private prevBox: Box | null = null;
+    /** 上一帧画过的区域（两侧词各一块、粒子一块）：下一帧只清这几块 */
+    private prevBoxes: Box[] = [];
     private warmQueue: string[] = [];
     private warmCursor = 0;
     private lastWarmScan = -Infinity;
@@ -143,7 +144,7 @@ export class Canvas2DWordField {
         if (this.canvas.width !== w || this.canvas.height !== h) {
             this.canvas.width = w;
             this.canvas.height = h;
-            this.prevBox = null;
+            this.prevBoxes = [];
         }
     }
 
@@ -221,19 +222,15 @@ export class Canvas2DWordField {
         const { ctx, dpr } = this;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         // 只清除上一帧画过的区域
-        if (this.prevBox) {
-            const [x0, y0, x1, y1] = this.prevBox;
-            ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
-        }
+        for (const [x0, y0, x1, y1] of this.prevBoxes) ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
+        const boxes: Box[] = [];
         if (!words.length) {
-            this.prevBox = this.drawOverlays(null);
+            this.prevBoxes = this.drawOverlays(boxes);
             return;
         }
 
-        let bx0 = Infinity;
-        let by0 = Infinity;
-        let bx1 = -Infinity;
-        let by1 = -Infinity;
+        // 两侧（宽屏左右、竖屏上下）各记一块包围盒：中间主歌词那一大片空着，不必清除和着色
+        const sideBoxes = new Map<RenderWord['side'], Box>();
         ctx.globalCompositeOperation = 'lighter';
 
         const blit = (sp: Sprite, w: (typeof words)[number], alpha: number) => {
@@ -265,10 +262,15 @@ export class Canvas2DWordField {
             }
             ctx.globalAlpha = alpha;
             ctx.drawImage(sp.bitmap ?? sp.canvas, dx, dy, cw, ch);
-            if (dx < bx0) bx0 = dx;
-            if (dy < by0) by0 = dy;
-            if (dx + cw > bx1) bx1 = dx + cw;
-            if (dy + ch > by1) by1 = dy + ch;
+            const b = sideBoxes.get(w.side);
+            if (b) {
+                if (dx < b[0]) b[0] = dx;
+                if (dy < b[1]) b[1] = dy;
+                if (dx + cw > b[2]) b[2] = dx + cw;
+                if (dy + ch > b[3]) b[3] = dy + ch;
+            } else {
+                sideBoxes.set(w.side, [dx, dy, dx + cw, dy + ch]);
+            }
         };
 
         for (const w of words) {
@@ -280,34 +282,40 @@ export class Canvas2DWordField {
             if (f > 0.004 && l0 < MAX_LEVEL) blit(this.cache.get(w.text, l0 + 1), w, w.alpha * f);
         }
 
-        if (bx1 <= bx0) {
-            this.prevBox = this.drawOverlays(null);
-            return;
-        }
-        // 只给有内容的区域着色：白色文字层 → 主题色（保留透明度）
-        const box: Box = [
-            Math.max(0, Math.floor(bx0) - 2),
-            Math.max(0, Math.floor(by0) - 2),
-            Math.min(this.canvas.width, Math.ceil(bx1) + 2),
-            Math.min(this.canvas.height, Math.ceil(by1) + 2),
-        ];
+        // 只给有内容的区域着色：白色文字层 → 主题色（保留透明度）。
+        // source-in 会清掉填充形状以外的整张画布，所以每块先裁剪到自己（矩形裁剪在显卡上就是剪刀测试，很便宜），
+        // 否则给右边着色时会把左边擦掉
         ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-in';
         ctx.fillStyle = this.color;
-        ctx.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
+        for (const [x0, y0, x1, y1] of sideBoxes.values()) {
+            if (x1 <= x0 || y1 <= y0) continue;
+            const box: Box = [
+                Math.max(0, Math.floor(x0) - 2),
+                Math.max(0, Math.floor(y0) - 2),
+                Math.min(this.canvas.width, Math.ceil(x1) + 2),
+                Math.min(this.canvas.height, Math.ceil(y1) + 2),
+            ];
+            const bw = box[2] - box[0];
+            const bh = box[3] - box[1];
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(box[0], box[1], bw, bh);
+            ctx.clip();
+            ctx.globalCompositeOperation = 'source-in';
+            ctx.fillRect(box[0], box[1], bw, bh);
+            ctx.restore();
+            boxes.push(box);
+        }
         ctx.globalCompositeOperation = 'source-over';
-        this.prevBox = this.drawOverlays(box);
+        this.prevBoxes = this.drawOverlays(boxes);
     }
 
-    /** 画叠加图层，并把它们的区域并入本帧的脏区 */
-    private drawOverlays(box: Box | null): Box | null {
+    /** 画叠加图层，把它们的区域加进本帧的脏区（各自一块，下一帧分别清除） */
+    private drawOverlays(boxes: Box[]): Box[] {
         for (const draw of this.overlays) {
             const b = draw(this.ctx, this.dpr);
-            if (!b) continue;
-            box = box
-                ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])]
-                : b;
+            if (b) boxes.push(b);
         }
-        return box;
+        return boxes;
     }
 }
