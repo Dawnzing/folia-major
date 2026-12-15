@@ -1,5 +1,5 @@
 import { defineVisualizerTuning, modChoice, modNumber, MOD_SWITCH, numberWithin, type VisualizerModTuningKey } from '../tuningDefinition';
-import { DEFAULT_SKYLINE_TUNING, SKYLINE_BACKDROPS, SKYLINE_COLOR_MODES, SKYLINE_EASINGS, SKYLINE_FONT_MODES, SKYLINE_RANGES, type SkylineTuning } from './types';
+import { DEFAULT_SKYLINE_TUNING, SKYLINE_BACKDROPS, SKYLINE_COLOR_MODES, SKYLINE_EASINGS, SKYLINE_FONT_MODES, SKYLINE_PREVIEW_SLOTS, SKYLINE_RANGES, type SkylineTuning } from './types';
 
 // src/components/visualizer/skyline/tuning.ts
 // 天际的 tuning：默认值、存在设置仓库的哪几个字段、存储键，以及读取和合并时的夹取。
@@ -34,6 +34,8 @@ const resolve = (values: Partial<SkylineTuning>, base: SkylineTuning): SkylineTu
     if (fontMode) out.fontMode = fontMode;
     const backdrop = SKYLINE_BACKDROPS.find(b => b === values.backdrop);
     if (backdrop) out.backdrop = backdrop;
+    const previewSlot = SKYLINE_PREVIEW_SLOTS.find(slot => slot === values.previewSlot);
+    if (previewSlot) out.previewSlot = previewSlot;
     return out;
 };
 
@@ -45,6 +47,7 @@ const modKeys: { [K in keyof SkylineTuning]?: VisualizerModTuningKey } = {
     colorMode: modChoice(SKYLINE_COLOR_MODES),
     fontMode: modChoice(SKYLINE_FONT_MODES),
     backdrop: modChoice(SKYLINE_BACKDROPS),
+    previewSlot: modChoice(SKYLINE_PREVIEW_SLOTS),
 };
 for (const key of NUMBER_KEYS) {
     const { min, max, integer } = SKYLINE_RANGES[key];

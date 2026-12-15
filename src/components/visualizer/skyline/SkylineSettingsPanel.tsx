@@ -2,7 +2,7 @@ import React from 'react';
 import { Group, Row, Segmented, type SettingsGroupDef } from '../../modal/settings/kit';
 import type { VisualizerSettingsPanelProps } from '../definition';
 import { SliderRow, ToggleRow } from '../panelRows';
-import { SKYLINE_BACKDROPS, SKYLINE_COLOR_MODES, SKYLINE_RANGES, type SkylineBackdrop, type SkylineColorMode, type SkylineFontMode, type SkylineTuning } from './types';
+import { SKYLINE_BACKDROPS, SKYLINE_COLOR_MODES, SKYLINE_PREVIEW_SLOTS, SKYLINE_RANGES, type SkylineBackdrop, type SkylineColorMode, type SkylineFontMode, type SkylinePreviewSlot, type SkylineTuning } from './types';
 import type { EasingName } from './easing';
 
 // src/components/visualizer/skyline/SkylineSettingsPanel.tsx
@@ -69,6 +69,13 @@ const SkylineSettingsPanel: React.FC<VisualizerSettingsPanelProps<SkylineTuning>
                             { value: 'theme', label: t('options.skylineFontModeTheme') },
                         ]}
                         onChange={fontMode => onTuningChange({ fontMode })}
+                    />
+                </Row>
+                <Row label={t('options.skylinePreviewSlot')} note={t('options.skylinePreviewSlotHint')}>
+                    <Segmented<SkylinePreviewSlot>
+                        value={tuning.previewSlot}
+                        options={SKYLINE_PREVIEW_SLOTS.map(value => ({ value, label: t(`options.skylinePreviewSlot${value[0].toUpperCase()}${value.slice(1)}`) }))}
+                        onChange={previewSlot => onTuningChange({ previewSlot })}
                     />
                 </Row>
                 {LYRIC_SLIDERS.map(slider)}

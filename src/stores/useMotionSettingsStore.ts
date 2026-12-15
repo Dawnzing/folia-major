@@ -22,6 +22,7 @@ export type MotionSurfaceId =
     | 'transitionOverlay'
     | 'collectionMorph'
     | 'monetBackground'
+    | 'skyline'
     | 'uiMicroMotion'
     | 'settingsScroll';
 
@@ -30,6 +31,7 @@ export const MOTION_SURFACE_IDS = [
     'transitionOverlay',
     'collectionMorph',
     'monetBackground',
+    'skyline',
     'uiMicroMotion',
     'settingsScroll',
 ] as const satisfies readonly MotionSurfaceId[];
@@ -43,6 +45,7 @@ const LATTICE_KEY = 'reduce_motion_lattice';
 const TRANSITION_OVERLAY_KEY = 'reduce_motion_transitionOverlay';
 const COLLECTION_MORPH_KEY = 'reduce_motion_collectionMorph';
 const MONET_BACKGROUND_KEY = 'reduce_motion_monetBackground';
+const SKYLINE_KEY = 'reduce_motion_skyline';
 const UI_MICRO_MOTION_KEY = 'reduce_motion_uiMicroMotion';
 const SETTINGS_SCROLL_KEY = 'reduce_motion_settingsScroll';
 
@@ -51,6 +54,7 @@ const SURFACE_STORAGE_KEYS: Record<MotionSurfaceId, string> = {
     transitionOverlay: TRANSITION_OVERLAY_KEY,
     collectionMorph: COLLECTION_MORPH_KEY,
     monetBackground: MONET_BACKGROUND_KEY,
+    skyline: SKYLINE_KEY,
     uiMicroMotion: UI_MICRO_MOTION_KEY,
     settingsScroll: SETTINGS_SCROLL_KEY,
 };

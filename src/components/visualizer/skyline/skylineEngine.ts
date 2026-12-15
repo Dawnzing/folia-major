@@ -4,7 +4,7 @@ import { EASINGS } from './easing';
 import { createSkylineBeatState, stepSkylineBassBeat, stepSkylineSmartBeat, type SkylineSmartBeat } from './skylineBeatFx';
 import { Sparks } from './sparks';
 import { resolveSkylinePalette, type SkylineThemeColors } from './skylinePalette';
-import type { SkyLine } from './skylineLyrics';
+import { skyWordText, type SkyLine } from './skylineLyrics';
 import type { SkylineColorMode, SkylineTuning } from './types';
 import type { LyricRenderScale, Theme } from '../../../types';
 import './skyline.css';
@@ -36,6 +36,35 @@ export interface SkylineEngineOptions {
 const PREVIEW_EDGE_MARGIN = 0.08;
 /** 歌词时间跳变超过这么久视为换歌 / 跳转 */
 const LYRIC_JUMP_SEC = 1;
+/** 换歌时两侧词云新旧交叉淡化的时长（秒） */
+const SONG_FADE_SEC = 1.2;
+/** 降低动态效果时两侧词云换句的推进时长：几乎一步到位（不能为 0，时间线要除以它） */
+const CALM_SWITCH_SEC = 0.05;
+
+/**
+ * 降低动态效果 / 静态模式下实际生效的参数：句内不放大、不上浮、没有长音强调、
+ * 两侧词云不在句内漂移也没有运动模糊、没有粒子和律动、光晕不漂移。用户存的 tuning 不变。
+ */
+const calmTuning = (t: SkylineTuning): SkylineTuning => ({
+    ...t,
+    grow: 1,
+    float: 0,
+    emphasize: false,
+    driftShare: 0,
+    motionBlur: 0,
+    sparkRate: 0,
+    reactStrength: 0,
+    hazeDrift: false,
+});
+
+/** 一首歌的歌词指纹：内容没变（换歌交接结束时宿主再给一遍同样的歌词）就不重摆，否则画面会跳一下 */
+const linesKey = (lines: readonly SkyLine[]): string =>
+    lines.map(l => [
+        l.start,
+        l.end,
+        l.words.map(w => `${w.start}/${w.end}/${skyWordText(w)}${w.space ? ' ' : ''}`).join('|'),
+        l.segments?.join('|') ?? '',
+    ].join('\u0002')).join('\u0001');
 
 const hexToRgb = (hex: string): [number, number, number] => {
     const h = hex.replace('#', '').trim();
@@ -90,6 +119,17 @@ export class SkylineEngine {
     private readonly ro: ResizeObserver;
     private readonly preview: boolean;
     private tuning: SkylineTuning;
+    /** 实际生效的参数：降低动态效果时是 calmTuning(tuning)，否则就是 tuning */
+    private effective: SkylineTuning;
+    /** 降低动态效果 / 静态模式 */
+    private calm = false;
+    /** 每句的译文行（主歌词下方显示译文时），null 时预告下一句 */
+    private subs: string[][] | null = null;
+    /** 译文行的内容指纹：宿主换歌后常把同样的歌词再算一遍（新数组、同内容），不能因此重摆打断换歌动画 */
+    private subsKey = '';
+    /** 当前歌词的指纹与歌名：判断是不是同一首、内容有没有变 */
+    private docKey: string | null = null;
+    private songKey = '';
     // 配色：四个颜色各自过渡（换配色 / 换主题时平滑过渡，不跳变）
     private readonly sung: ColorTween;
     private readonly sungEnd: ColorTween;
@@ -125,6 +165,7 @@ export class SkylineEngine {
         options: SkylineEngineOptions = {},
     ) {
         this.tuning = tuning;
+        this.effective = tuning;
         // 初始配色：theme 模式此时还没有宿主的主题色，先按兜底值起步，挂载后立刻由 setThemeColors 覆盖
         const initialPalette = resolveSkylinePalette(tuning.colorMode, null);
         this.sung = new ColorTween(initialPalette.sung);
@@ -159,15 +200,44 @@ export class SkylineEngine {
         this.relayout();
     }
 
+    /**
+     * 换歌词。内容与歌名都没变时什么都不做（换歌交接结束时宿主会把同一首歌的歌词再给一遍）。
+     * 换了一首歌（歌名或歌手变了）时有过渡：旧歌的句子照常离场、新歌第一行淡入，两侧词云新旧交叉淡化；
+     * 同一首歌的歌词变了（换了歌词来源、调了偏移）时直接按当前时间重摆。
+     */
     setLines(lines: SkyLine[], title?: string | null, artist?: string | null): void {
+        const key = linesKey(lines);
+        const song = `${title ?? ''}\u0001${artist ?? ''}`;
+        if (key === this.docKey && song === this.songKey) return;
+        const songChanged = this.docKey !== null && song !== this.songKey;
+        this.docKey = key;
+        this.songKey = song;
         const meta: Record<string, string> = {};
         if (title) meta.ti = title;
         if (artist) meta.ar = artist;
         const doc = { lines, meta };
-        this.center.setDoc(doc);
-        this.field.setDoc(doc);
+        this.center.setDoc(doc, songChanged);
+        this.field.setDoc(doc, songChanged ? SONG_FADE_SEC : 0);
         // 换歌：上一首的尾迹和起音状态不能带过来（离场句不受影响）
-        this.resetSparks();
+        if (songChanged) this.resetSparks();
+    }
+
+    /** 每句的译文行（与 setLines 的 lines 对应）；null 时主歌词下方预告下一句 */
+    setSubtitles(subs: string[][] | null): void {
+        const key = subs ? JSON.stringify(subs) : '';
+        if (key === this.subsKey) return;
+        this.subsKey = key;
+        this.subs = subs;
+        this.center.setSubtitles(subs);
+        this.relayout(); // 竖屏时下方的词要给两行译文让位
+    }
+
+    /** 降低动态效果 / 静态模式（见 calmTuning）：换句只淡入淡出，两侧词云一步到位 */
+    setCalm(calm: boolean): void {
+        if (calm === this.calm) return;
+        this.calm = calm;
+        this.root.classList.toggle('sk-calm', calm);
+        this.applyTuning(false);
     }
 
     /** 宿主的主题色（tuning.colorMode 为 theme 时使用；secondaryColor 参与已唱渐变的第二色） */
@@ -226,7 +296,7 @@ export class SkylineEngine {
         const head = this.center.head();
 
         // 律动：只作用于粒子和光晕；两侧词云不接律动（原视频里两句之间是静止的）
-        const strength = this.tuning.reactStrength;
+        const strength = this.effective.reactStrength;
         const beatFrame = audio.smart
             ? stepSkylineSmartBeat(this.beat, audio.smart, audio.smart.strength, playDt)
             : stepSkylineBassBeat(this.beat, audio.bass, playDt);
@@ -333,7 +403,8 @@ export class SkylineEngine {
     }
 
     private applyTuning(initial: boolean): void {
-        const t = this.tuning;
+        this.effective = this.calm ? calmTuning(this.tuning) : this.tuning;
+        const t = this.effective;
         const tn = this.field.tunnel;
         const c = this.center;
         // 句内放大比例 r：从 1/√r 放大到 √r，中点正好是原始大小
@@ -354,7 +425,7 @@ export class SkylineEngine {
         c.retireMs = Math.max(900, t.duration * 1000 + 250);
 
         const p = tn.params;
-        p.duration = t.duration;
+        p.duration = this.calm ? CALM_SWITCH_SEC : t.duration;
         p.easing = t.easing;
         p.driftShare = t.driftShare;
         p.perSide = [t.perSideMin, Math.max(t.perSideMin, t.perSideMax)];
@@ -386,14 +457,19 @@ export class SkylineEngine {
         const h = this.root.clientHeight;
         if (!w || !h) return;
         const portrait = w / h < 0.9;
-        const scale = this.tuning.lyricScale;
+        const scale = this.effective.lyricScale;
         const em = portrait
             ? Math.min(64, Math.max(22, Math.min(w * 0.065, h * 0.045))) * scale
             : Math.min(96, Math.max(24, Math.min(w * 0.032, h * 0.07))) * scale;
         // 竖屏行宽占满大半个容器：先除开句内放大倍率，否则句末放大后行首尾会被裁掉
-        const ratio = portrait ? 0.88 / this.center.growTo : this.tuning.maxWidthRatio;
+        const ratio = portrait ? 0.88 / this.center.growTo : this.effective.maxWidthRatio;
         this.root.style.setProperty('--sk-lyric-px', `${em.toFixed(2)}px`);
+        // 译文最多和主歌词（放大到最大时）一样宽，超出换行
+        this.root.style.setProperty('--sk-sub-max', `${(w * ratio * this.center.growTo).toFixed(1)}px`);
         this.center.maxWidthRatio = ratio;
+        // 竖屏时下方的词从主歌词下方约 1.45em 开始：译文（顶边 0.8em，每行约 0.49em，下面再留 0.35em）超过时整体下移
+        const subLines = this.subs ? Math.max(0, ...this.subs.map(rows => rows.length)) : 0;
+        const belowPad = portrait && subLines ? Math.max(0, 0.8 + 0.49 * subLines + 0.35 - 1.45) * em : 0;
         // 主歌词句内会放大到 growTo：适宽要先除开它（竖屏与预览），两侧也要按放大后的宽度与安全边留空
         this.field.setLayout({
             w,
@@ -402,6 +478,7 @@ export class SkylineEngine {
             centerY: h * 0.5,
             mainHalfW: ((w * ratio) / 2) * this.center.growTo,
             edgeMargin: this.preview ? w * PREVIEW_EDGE_MARGIN : 0,
+            belowPad,
             portrait,
         });
         this.afterFrame(() => this.center.refit()); // 等新字号生效再测量

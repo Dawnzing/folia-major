@@ -89,6 +89,8 @@ export interface StageLayout {
     mainHalfW: number;
     /** 左右两侧留出的安全边宽度（px）：预览把 16:9 裁进 16:10，贴边的远处词会被裁掉一半 */
     edgeMargin: number;
+    /** 竖屏时下方的词额外下移多少（px）：主歌词下方显示两行译文时给它让位 */
+    belowPad?: number;
     portrait: boolean;
 }
 
@@ -186,6 +188,8 @@ export class WordTunnel {
             || prev.em !== layout.em
             || prev.mainHalfW !== layout.mainHalfW
             || prev.edgeMargin !== layout.edgeMargin
+            || prev.belowPad !== layout.belowPad
+            || prev.portrait !== layout.portrait
         ) {
             this.dirty = true;
         }
@@ -299,7 +303,7 @@ export class WordTunnel {
             const ay = (rnd() * 2 - 1) * p.spread * L.h;
             return { text, side, ax, ay, size, bright, ratio };
         }
-        const vpOffset = L.em * (0.75 + p.gap);
+        const vpOffset = L.em * (0.75 + p.gap) + (side === 'down' ? L.belowPad ?? 0 : 0);
         const zone = Math.max(L.em, (side === 'up' ? L.centerY : L.h - L.centerY) - vpOffset - L.em);
         const ay = Math.pow(rnd(), 1.5) * zone * p.zoneFill * 0.6;
         const ax = (rnd() * 2 - 1) * Math.max(0, L.w * 0.42 - width / 2);
@@ -412,7 +416,7 @@ export class WordTunnel {
                     y1 = y + size / 2;
                 } else {
                     const dir = w.side === 'down' ? 1 : -1;
-                    const vp = L.centerY + dir * L.em * (0.75 + p.gap);
+                    const vp = L.centerY + dir * (L.em * (0.75 + p.gap) + (dir > 0 ? L.belowPad ?? 0 : 0));
                     x = cx + w.ax * s;
                     y = vp + dir * w.ay * s;
                     x0 = x - width / 2;

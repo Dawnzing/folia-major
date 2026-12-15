@@ -143,6 +143,7 @@ describe('bravais reduced transitions', () => {
             transitionOverlay: false,
             collectionMorph: false,
             monetBackground: false,
+            skyline: false,
             uiMicroMotion: false,
             settingsScroll: false,
             ...surfaces,

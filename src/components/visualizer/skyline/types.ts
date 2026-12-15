@@ -7,6 +7,8 @@ export type SkylineColorMode = 'cover' | 'skyline' | 'theme' | 'aurora' | 'neon'
 export type SkylineFontMode = 'skyline' | 'theme';
 /** 背景来源：skyline：天际自己的黑底；folia：跟随 Folia 的背景（按 backdropDim 压暗） */
 export type SkylineBackdrop = 'skyline' | 'folia';
+/** 主歌词下方：next：预告下一句（原视频）；subtitle：这一句的译文 / 罗马音（来自底部字幕的设置） */
+export type SkylinePreviewSlot = 'next' | 'subtitle';
 
 export interface SkylineTuning {
     // ---- 主歌词 ----
@@ -28,6 +30,8 @@ export interface SkylineTuning {
     emphasize: boolean;
     /** 间奏圆点：空隙至少多少秒才显示，0 关闭 */
     interludeMin: number;
+    /** 主歌词下方显示下一句还是译文；这首歌没有译文时照旧显示下一句 */
+    previewSlot: SkylinePreviewSlot;
     // ---- 换句动画 ----
     /** 换句推进时长（秒），主歌词与两侧词云共用 */
     duration: number;
@@ -76,6 +80,7 @@ export const DEFAULT_SKYLINE_TUNING: SkylineTuning = {
     float: 0.05,
     emphasize: true,
     interludeMin: 4,
+    previewSlot: 'next',
     duration: 0.75,
     easing: 'smooth',
     driftShare: 0.5,
@@ -128,6 +133,7 @@ export const SKYLINE_EASINGS = ['smooth', 'out', 'swift', 'spring', 'linear'] as
 export const SKYLINE_COLOR_MODES = ['cover', 'skyline', 'theme', 'aurora', 'neon', 'ice'] as const satisfies readonly SkylineColorMode[];
 export const SKYLINE_FONT_MODES = ['skyline', 'theme'] as const satisfies readonly SkylineFontMode[];
 export const SKYLINE_BACKDROPS = ['skyline', 'folia'] as const satisfies readonly SkylineBackdrop[];
+export const SKYLINE_PREVIEW_SLOTS = ['next', 'subtitle'] as const satisfies readonly SkylinePreviewSlot[];
 
 /** 天际衬线：拉丁字母用窄体 Noto Serif Display（skyline.css 加载），中文用宋体 */
 export const SKYLINE_FONT_STACK = '"Skyline Serif Display", "Folia Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif';

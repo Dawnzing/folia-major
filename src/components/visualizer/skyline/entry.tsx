@@ -32,6 +32,8 @@ export default defineVisualizer({
     },
     // 两侧的词来自整句分词：用户保存的切分会改变画面
     usesWordSegmentation: true,
+    // 混音过渡里画交接：过了声音交叉点，歌词、配色和两侧词云平滑换成下一首（skylineSongHandoff.ts）
+    followsSongHandoff: true,
     // 黑底模式由天际自己画；跟随背景或播放页透明时透出后面。
     background: skylineBackgroundConfig,
     showsBackground: skylineShowsBackground,

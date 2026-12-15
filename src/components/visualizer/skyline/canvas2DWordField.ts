@@ -2,7 +2,7 @@ import { resolveLyricPixelRatio } from '../../../utils/lyricRenderQuality';
 import type { LyricRenderScale } from '../../../types';
 import type { SkyDoc as LyricDoc } from './skylineLyrics';
 import { BLUR_LEVELS, get2dContext, SpriteCache, type Sprite } from './spriteCache';
-import { WordTunnel, type StageLayout } from './wordTunnel';
+import { WordTunnel, type RenderWord, type StageLayout } from './wordTunnel';
 
 // src/components/visualizer/skyline/canvas2DWordField.ts
 // 两侧词云的 Canvas 2D 渲染：贴图提前生成、只清除和着色画过的区域、模糊档位交叉淡化。
@@ -12,6 +12,19 @@ const MAX_LEVEL = BLUR_LEVELS.length - 1;
 const WARM_BUDGET_MS = 1.2;
 
 type Box = [number, number, number, number];
+/** 换歌时淡出的上一首的词云：照它自己的时间线继续漂移 */
+interface Outgoing {
+    tunnel: WordTunnel;
+    /** 换歌那一刻旧歌的歌词时间 */
+    t: number;
+    /** 开始淡出的时刻（performance.now） */
+    since: number;
+    /** 淡出时长（ms） */
+    dur: number;
+}
+
+const smoothstep = (k: number) => k * k * (3 - 2 * k);
+
 /** 叠加在词云之上的图层（如粒子），返回本帧画过的区域 */
 export type Overlay = (ctx: CanvasRenderingContext2D, dpr: number) => Box | null;
 
@@ -20,7 +33,13 @@ export type Overlay = (ctx: CanvasRenderingContext2D, dpr: number) => Box | null
  * 性能要点：贴图提前生成；只清除和着色有内容的区域；模糊在相邻档位间交叉淡化。
  */
 export class Canvas2DWordField {
-    readonly tunnel: WordTunnel;
+    /** 当前这首歌的词云（换歌交叉淡化时会换成新的一份，外部每次都从这里取） */
+    tunnel: WordTunnel;
+    private outgoing: Outgoing | null = null;
+    /** 交叉淡化时新旧两份合在一起的待画列表 */
+    private readonly mixed: RenderWord[] = [];
+    /** 上一次 update 的歌词时间（换歌时旧词云从这里接着漂移） */
+    private lastTime = Number.NaN;
     private readonly ctx: CanvasRenderingContext2D;
     private cache: SpriteCache;
     private dpr = 1;
@@ -84,10 +103,25 @@ export class Canvas2DWordField {
     /** 重摆两侧词并重画（参数、字体宽度、布局失效时调用） */
     invalidate(): void {
         this.tunnel.invalidate();
+        this.outgoing?.tunnel.invalidate();
         this.dirty = true;
     }
 
-    setDoc(doc: LyricDoc): void {
+    /**
+     * 换歌词。fadeSec > 0 时（换歌）新旧交叉淡化：旧歌的词照自己的时间线继续漂移并淡出，新歌的词淡入；
+     * 否则直接换（首次、同一首歌的歌词变了）。
+     */
+    setDoc(doc: LyricDoc, fadeSec = 0): void {
+        if (fadeSec > 0 && this.layout && Number.isFinite(this.lastTime) && this.tunnel.out.length) {
+            const next = new WordTunnel((text) => this.cache.measure(text));
+            next.params = structuredClone(this.tunnel.params);
+            next.lead = this.tunnel.lead;
+            next.setLayout(this.layout);
+            this.outgoing = { tunnel: this.tunnel, t: this.lastTime, since: performance.now(), dur: fadeSec * 1000 };
+            this.tunnel = next;
+        } else {
+            this.outgoing = null;
+        }
         this.tunnel.setLines(doc.lines);
         this.lastWarmScan = -Infinity;
         this.dirty = true;
@@ -97,6 +131,7 @@ export class Canvas2DWordField {
         this.layout = layout;
         this.resize(layout);
         this.tunnel.setLayout(layout);
+        this.outgoing?.tunnel.setLayout(layout);
         this.dirty = true;
     }
 
@@ -124,13 +159,33 @@ export class Canvas2DWordField {
      * 暂停在同一句里且上一次已经画完时只继续预热贴图，不再整帧清屏、贴图、着色。
      */
     update(t: number, playing: boolean): void {
-        if (this.dirty || playing || t !== this.lastPainted) {
+        this.lastTime = t;
+        if (this.dirty || playing || t !== this.lastPainted || this.outgoing) {
             this.tunnel.update(t);
-            this.draw();
+            this.draw(this.crossfade());
             this.lastPainted = t;
             this.dirty = false;
         }
         this.warm(t);
+    }
+
+    /** 本帧要画的词：平时就是当前词云；换歌淡化期间是新旧两份按淡化进度调整透明度后合在一起，远的先画 */
+    private crossfade(): RenderWord[] {
+        const o = this.outgoing;
+        if (!o) return this.tunnel.out;
+        const elapsed = performance.now() - o.since;
+        if (elapsed >= o.dur) {
+            this.outgoing = null;
+            return this.tunnel.out;
+        }
+        const k = smoothstep(elapsed / o.dur);
+        o.tunnel.update(o.t + elapsed / 1000);
+        const mixed = this.mixed;
+        mixed.length = 0;
+        for (const w of o.tunnel.out) mixed.push({ ...w, alpha: w.alpha * (1 - k) });
+        for (const w of this.tunnel.out) mixed.push({ ...w, alpha: w.alpha * k });
+        mixed.sort((a, b) => b.depth - a.depth);
+        return mixed;
     }
 
     dispose(): void {
@@ -162,7 +217,7 @@ export class Canvas2DWordField {
         }
     }
 
-    private draw(): void {
+    private draw(words: readonly RenderWord[]): void {
         const { ctx, dpr } = this;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         // 只清除上一帧画过的区域
@@ -170,7 +225,6 @@ export class Canvas2DWordField {
             const [x0, y0, x1, y1] = this.prevBox;
             ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
         }
-        const words = this.tunnel.out;
         if (!words.length) {
             this.prevBox = this.drawOverlays(null);
             return;

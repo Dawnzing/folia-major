@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
 import { BEAT_EFFECT_IDS } from '../../../services/beatFx/beatEffects';
 import { getBeatEffectStrength, getBeatFxFiredCounts, isBeatFxReady } from '../../../services/beatFx/beatFxLive';
 import { extractRepresentativeColors } from '../../../utils/colorExtractor';
@@ -15,6 +16,8 @@ import { SkylineEngine } from './skylineEngine';
 import { skylineSeesThrough } from './skylineBackdrop';
 import { resolveSkylineBeatFire, type SkylineBeatCounts, type SkylineBeatFire, type SkylineSmartBeat } from './skylineBeatFx';
 import { fromFoliaLines } from './skylineLyrics';
+import { resolveSkylineSongView, skylineShowsIncoming } from './skylineSongHandoff';
+import { resolveSkylineSubtitles, skylineBottomLayout } from './skylineSubtitles';
 import skylineTuning from './tuning';
 import { SKYLINE_FONT_STACK, SKYLINE_FONT_STACK_JA } from './types';
 
@@ -43,22 +46,22 @@ const cachedCoverColors = (url: string): Promise<string[] | null> => {
 const normalizeAudioLevel = (value: number) => Math.min(1, Math.max(0, value > 1 ? value / 255 : value));
 
 /**
- * 这一帧的智能拍点输入（skyline.beatSparks）。静态模式、暂停、效果关着或拍点没就绪时为 null，
- * 引擎回到自己的低频起音检测：关掉智能动感时的画面与接入之前一样。
+ * 这一帧的智能拍点输入（skyline.beatSparks）。降低动态效果 / 静态模式、暂停、效果关着或拍点没就绪时为 null，
+ * 引擎回到自己的低频起音检测（降低动态效果时律动强度为 0，什么都不发）：关掉智能动感时的画面与接入之前一样。
  */
-const resolveSmartBeat = (fire: SkylineBeatFire, staticMode: boolean, paused: boolean): SkylineSmartBeat | null => {
-    if (staticMode || paused || !isBeatFxReady()) return null;
+const resolveSmartBeat = (fire: SkylineBeatFire, calm: boolean, paused: boolean): SkylineSmartBeat | null => {
+    if (calm || paused || !isBeatFxReady()) return null;
     const strength = getBeatEffectStrength(BEAT_EFFECT_IDS.skylineBeatSparks);
     if (strength <= 0) return null;
     return { strength, beat: fire.beat, downbeat: fire.downbeat };
 };
 
 const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
-    currentTime,
-    currentLineIndex,
-    lines,
-    theme,
-    subtitleTheme,
+    currentTime: shownTime,
+    currentLineIndex: shownLineIndex,
+    lines: shownLines,
+    theme: shownTheme,
+    subtitleTheme: shownSubtitleTheme,
     audioPower,
     audioBands,
     paused = false,
@@ -74,14 +77,61 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     subtitleOverlayLayout,
     isPreviewMode = false,
     staticMode = false,
-    coverUrl,
-    songTitle,
-    songArtist,
+    coverUrl: shownCoverUrl,
+    songTitle: shownTitle,
+    songArtist: shownArtist,
+    songHandoff = null,
     visualizerTunings,
     ...sharedProps
 }) => {
     const hostRef = useRef<HTMLDivElement>(null);
     const engineRef = useRef<SkylineEngine | null>(null);
+
+    // 混音过渡：过了声音交叉点就画下一首（skylineSongHandoff.ts）。存成 state，交接的每一帧不重渲染
+    const handoffProgress = songHandoff?.progress ?? null;
+    const readCrossed = () => (handoffProgress ? skylineShowsIncoming(handoffProgress.get()) : false);
+    const [handoffCrossed, setHandoffCrossed] = useState(readCrossed);
+    const [crossedFor, setCrossedFor] = useState(handoffProgress);
+    if (crossedFor !== handoffProgress) {
+        // 换了一次交接（或交接结束）：在这一次渲染里就读，别先按旧值画一帧
+        setCrossedFor(handoffProgress);
+        setHandoffCrossed(readCrossed());
+    }
+    useEffect(() => {
+        if (!handoffProgress) return undefined;
+        // 只在跨过交叉点的那一下写 state：进度每帧都在变，无条件写会让每一帧都重渲染
+        let crossed = skylineShowsIncoming(handoffProgress.get());
+        setHandoffCrossed(crossed);
+        return handoffProgress.on('change', (value) => {
+            const next = skylineShowsIncoming(value);
+            if (next === crossed) return;
+            crossed = next;
+            setHandoffCrossed(next);
+        });
+    }, [handoffProgress]);
+    const {
+        currentTime,
+        currentLineIndex,
+        lines,
+        theme,
+        subtitleTheme,
+        coverUrl,
+        songTitle,
+        songArtist,
+    } = resolveSkylineSongView({
+        currentTime: shownTime,
+        currentLineIndex: shownLineIndex,
+        lines: shownLines,
+        theme: shownTheme,
+        subtitleTheme: shownSubtitleTheme,
+        coverUrl: shownCoverUrl,
+        songTitle: shownTitle,
+        songArtist: shownArtist,
+    }, songHandoff, handoffCrossed);
+
+    // 降低动态效果（设置里「天际歌词」一项，或跟随系统）与静态模式：换句只淡入淡出，没有放大、推进和粒子
+    const reduceMotion = useReducedMotionFor('skyline');
+    const calm = staticMode || reduceMotion;
 
     const tuning = skylineTuning.read(visualizerTunings);
     const seeThrough = skylineSeesThrough(tuning, sharedProps.background, isPreviewMode);
@@ -105,20 +155,28 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
         getLineEndTime: getLineRenderEndTime,
     });
     const { translationFontSize, upcomingFontSize } = resolveSubtitleFontSizes(lyricsFontScale);
-    // 天际自己在主歌词下方就预告下一句：字幕行在这一句上没东西可显示（没有译文）时，不再用后面几句顶替，
-    // 否则下一句会出现两遍。用户在布局里明确选的行（含「下一句」）照常显示
-    const subtitleLayout = withSubtitleOverlayUpcomingPreview(subtitleOverlayLayout ?? DEFAULT_SUBTITLE_OVERLAY_LAYOUT, false);
+    const overlayLayout = subtitleOverlayLayout ?? DEFAULT_SUBTITLE_OVERLAY_LAYOUT;
+    // 主歌词下方显示译文（previewSlot = subtitle）时每句的译文行；这首歌没有译文、或用户隐藏了字幕时为 null
+    const subtitles = useMemo(
+        () => resolveSkylineSubtitles(skyLines, tuning.previewSlot, overlayLayout, hideTranslationSubtitle),
+        [skyLines, tuning.previewSlot, overlayLayout, hideTranslationSubtitle],
+    );
+    // 底部字幕：
+    // - 主歌词下方显示译文时，去掉已经挪上去的译文 / 罗马音行，什么都不剩就不显示；
+    // - 否则天际自己在主歌词下方预告下一句：字幕行在这一句上没东西可显示（没有译文）时，不再用后面几句顶替，
+    //   否则下一句会出现两遍。用户在布局里明确选的行（含「下一句」）照常显示
+    const bottomLayout = subtitles ? skylineBottomLayout(overlayLayout) : withSubtitleOverlayUpcomingPreview(overlayLayout, false);
 
     // 逐帧循环读的输入放在 ref 里：MotionValue 换了对象（换歌交接）也不用重建引擎
-    const live = useRef({ currentTime, audioPower, audioBands, paused, showText, staticMode });
+    const live = useRef({ currentTime, audioPower, audioBands, paused, showText, calm });
     // 挂载时要用的离散输入的最新值
     const initial = useRef({
-        effectiveTuning, fontStack, fontStackJa, fontWeight, skyLines, songTitle, songArtist, theme, preview: isPreviewMode, renderScale,
+        effectiveTuning, fontStack, fontStackJa, fontWeight, skyLines, subtitles, songTitle, songArtist, theme, calm, preview: isPreviewMode, renderScale,
     });
     useLayoutEffect(() => {
-        live.current = { currentTime, audioPower, audioBands, paused, showText, staticMode };
+        live.current = { currentTime, audioPower, audioBands, paused, showText, calm };
         initial.current = {
-            effectiveTuning, fontStack, fontStackJa, fontWeight, skyLines, songTitle, songArtist, theme, preview: isPreviewMode, renderScale,
+            effectiveTuning, fontStack, fontStackJa, fontWeight, skyLines, subtitles, songTitle, songArtist, theme, calm, preview: isPreviewMode, renderScale,
         };
     });
 
@@ -133,7 +191,9 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
         });
         engine.setThemeColors(init.theme, true);
         engine.setWordColors(init.theme.wordColors, init.effectiveTuning.colorMode, init.effectiveTuning.keywordColors);
+        engine.setCalm(init.calm);
         engine.setLines(init.skyLines, init.songTitle, init.songArtist);
+        engine.setSubtitles(init.subtitles);
         engineRef.current = engine;
         let raf = 0;
         let last = performance.now();
@@ -152,7 +212,7 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
                 engine.frame(v.currentTime.get(), dt, !v.paused, {
                     energy: normalizeAudioLevel(v.audioPower.get()),
                     bass: normalizeAudioLevel(v.audioBands.bass.get()),
-                    smart: resolveSmartBeat(fire, v.staticMode, v.paused),
+                    smart: resolveSmartBeat(fire, v.calm, v.paused),
                 });
             }
             raf = requestAnimationFrame(tick);
@@ -181,6 +241,14 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
     useEffect(() => {
         engineRef.current?.setLines(skyLines, songTitle, songArtist);
     }, [skyLines, songTitle, songArtist]);
+
+    useEffect(() => {
+        engineRef.current?.setSubtitles(subtitles);
+    }, [subtitles]);
+
+    useEffect(() => {
+        engineRef.current?.setCalm(calm);
+    }, [calm]);
 
     useEffect(() => {
         // 跟随主题色时：强调色作已唱色，主色作未唱色，次色参与已唱渐变的第二色
@@ -240,8 +308,8 @@ const VisualizerSkyline: React.FC<VisualizerSharedProps> = ({
                 subtitleUpcomingLyricsBlur={subtitleUpcomingLyricsBlur}
                 subtitleFontScale={subtitleFontScale}
                 isPlayerChromeHidden={isPlayerChromeHidden}
-                hideTranslationSubtitle={hideTranslationSubtitle}
-                subtitleOverlayLayout={subtitleLayout}
+                hideTranslationSubtitle={hideTranslationSubtitle || !bottomLayout}
+                subtitleOverlayLayout={bottomLayout ?? undefined}
             />
         </VisualizerShell>
     );

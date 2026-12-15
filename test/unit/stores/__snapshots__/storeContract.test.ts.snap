@@ -145,6 +145,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "reduce_motion_lattice",
   "reduce_motion_monetBackground",
   "reduce_motion_settingsScroll",
+  "reduce_motion_skyline",
   "reduce_motion_transitionOverlay",
   "reduce_motion_uiMicroMotion",
   "remote_control_click_through",

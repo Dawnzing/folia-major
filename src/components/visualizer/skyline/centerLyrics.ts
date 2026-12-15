@@ -50,6 +50,8 @@ interface LineView {
     feather: number;
     /** 句内放大：合成器动画，按歌词时间同步 */
     growAnim: TimedAnim | null;
+    /** 主歌词下方的译文 / 罗马音（只在显示译文时有），与行同步切换状态 */
+    sub: HTMLElement | null;
 }
 
 const TITLE_IDX = -1;
@@ -63,9 +65,11 @@ const empEase = (x: number) => (x < 0.5 ? bezIn(x / 0.5) : 1 - bezOut((x - 0.5) 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
- * 中间主歌词：当前句（逐字填色）+ 下一句预览 + 间奏圆点。
+ * 中间主歌词：当前句（逐字填色）+ 下一句预览（或这一句的译文）+ 间奏圆点。
  *
  * - 换句：当前句上移淡出模糊；预览句放大成为当前句；再从下方淡入新的预览。
+ *   显示译文时不预告下一句：下一句在下方隐藏着，换句时从下方放大淡入，译文跟着它一起换。
+ * - 换歌：旧歌的句子照常离场，新歌的第一行从下方淡入（setDoc 的 animate）。
  * - 句内：当前句按"这句唱到哪了"匀速放大（原视频实测约 1.35～1.4 倍）。
  * - 填色：整行一条连续的填色边缘，过渡带宽度固定（相对字高），词间空隙处停住等待。
  * - 上浮：每个词开唱后缓缓上浮一点；长音（≥1 秒）逐字放大、推开、上浮回落并发光。
@@ -109,6 +113,10 @@ export class CenterLyrics {
     private readonly retireTimers = new Set<number>();
     private disposed = false;
     private keywordMatchers: WordColorMatcher[] = [];
+    /** 每句的译文行（与 doc.lines 对应）；null 时主歌词下方预告下一句 */
+    private subs: string[][] | null = null;
+    /** 换歌后的第一次摆放用入场动画，而不是跳转时的直接摆好 */
+    private introNext = false;
 
     constructor(private readonly host: HTMLElement) {
         this.dots = document.createElement('div');
@@ -122,12 +130,40 @@ export class CenterLyrics {
         });
     }
 
-    setDoc(doc: LyricDoc): void {
-        // 先取消并移除旧行（离场中的行也在这里停掉），再换引用：否则旧动画再也找不到
-        this.clearLines();
+    /**
+     * 换歌词。animate 为 true 时（换歌）旧歌的当前句照常离场、预告句退回下方，新歌的第一行从下方淡入；
+     * 否则（首次、跳转式的替换）直接清掉重摆。
+     */
+    setDoc(doc: LyricDoc, animate = false): void {
+        if (animate && (this.cur || this.next)) {
+            if (this.cur) this.retire(this.cur);
+            if (this.next) this.retire(this.next, 'enter');
+            this.introNext = true;
+        } else {
+            // 先取消并移除旧行（离场中的行也在这里停掉），再换引用：否则旧动画再也找不到
+            this.clearLines();
+            this.introNext = false;
+        }
         this.doc = doc;
         this.idx = -2;
         this.cur = this.next = null;
+    }
+
+    /**
+     * 每句的译文行（null：主歌词下方预告下一句）。只换当前句和预告句的译文块、把预告句收起或放出来，
+     * 不重摆歌词行：换歌动画进行中译文才到（或宿主把同一首歌词再算一遍）时不会打断它。
+     */
+    setSubtitles(subs: string[][] | null): void {
+        if (subs === this.subs) return;
+        this.subs = subs;
+        const views = [this.cur, this.next].filter((v): v is LineView => v !== null);
+        for (const view of views) {
+            view.sub?.remove();
+            view.sub = this.makeSub(view.idx, 'enter');
+        }
+        if (this.next) this.setState(this.next, subs ? 'enter' : 'next');
+        this.host.getBoundingClientRect(); // 强制回流，让新译文从下方淡入
+        if (this.cur?.sub) this.cur.sub.dataset.state = this.cur.el.dataset.state;
     }
 
     /** 主题或开关变化时重算所有可见行（含离场句），后续建行复用同一份 matcher。 */
@@ -158,8 +194,10 @@ export class CenterLyrics {
         if (!doc) return;
         const idx = lineIndexAt(doc.lines, t + this.lead);
         if (idx !== this.idx) {
-            if (idx === this.idx + 1 && this.idx >= -1) this.advance(idx);
+            if (this.introNext) this.intro(idx);
+            else if (idx === this.idx + 1 && this.idx >= -1) this.advance(idx);
             else this.jump(idx);
+            this.introNext = false;
             this.idx = idx;
         }
         this.head_.active = false;
@@ -202,8 +240,9 @@ export class CenterLyrics {
         } else {
             this.cur = this.make(idx, 'current');
         }
+        // 显示译文时下一句不预告：留在下方隐藏着，换句时从那里放大淡入
         this.next = this.make(idx + 1, 'enter');
-        if (this.next) {
+        if (this.next && !this.subs) {
             const n = this.next;
             n.el.getBoundingClientRect(); // 强制回流，让 enter → next 产生过渡
             this.setState(n, 'next');
@@ -215,19 +254,30 @@ export class CenterLyrics {
         this.clearLines();
         this.host.classList.add('sk-no-anim');
         this.cur = this.make(idx, 'current');
-        this.next = this.make(idx + 1, 'next');
+        this.next = this.make(idx + 1, this.subs ? 'enter' : 'next');
         this.host.getBoundingClientRect(); // 强制回流，让 no-anim 先生效
         this.afterFrame(() => this.host.classList.remove('sk-no-anim'));
     }
 
-    private retire(view: LineView): void {
+    /** 换歌后的第一次摆放：当前句与预告从下方淡入（旧歌的句子正在离场，不清掉它们） */
+    private intro(idx: number): void {
+        this.cur = this.make(idx, 'enter');
+        this.next = this.make(idx + 1, 'enter');
+        this.host.getBoundingClientRect(); // 强制回流，让 enter → current / next 产生过渡
+        if (this.cur) this.setState(this.cur, 'current');
+        if (this.next && !this.subs) this.setState(this.next, 'next');
+    }
+
+    /** 离场：当前句上移淡出（past）；换歌时预告句退回下方（enter）。过渡结束后移除 */
+    private retire(view: LineView, state: State = 'past'): void {
         view.growAnim?.freeze(); // 离场时保持最后的大小
-        this.setState(view, 'past');
+        this.setState(view, state);
         view.el.classList.remove('sk-title');
         const id = window.setTimeout(() => {
             this.retireTimers.delete(id);
             view.growAnim?.cancel(); // 离场完成：动画不再需要，别让合成器继续跑
             view.el.remove();
+            view.sub?.remove();
             this.views.delete(view);
         }, this.retireMs);
         this.retireTimers.add(id);
@@ -235,11 +285,12 @@ export class CenterLyrics {
 
     private setState(view: LineView, state: State): void {
         view.el.dataset.state = state;
+        if (view.sub) view.sub.dataset.state = state;
     }
 
     private clearLines(): void {
         for (const v of this.views) v.growAnim?.cancel();
-        for (const el of [...this.host.querySelectorAll('.sk-line')]) el.remove();
+        for (const el of [...this.host.querySelectorAll('.sk-line, .sk-sub')]) el.remove();
         this.views.clear();
     }
 
@@ -308,12 +359,29 @@ export class CenterLyrics {
         }
 
         this.host.append(el);
-        const view: LineView = { idx, el, inner, words, feather: 0, growAnim: null };
+        const view: LineView = { idx, el, inner, words, feather: 0, growAnim: null, sub: this.makeSub(idx, state) };
         this.views.add(view);
         this.fit(el);
         this.measure(view);
         this.colorKeywords(view);
         return view;
+    }
+
+    /** 这一句的译文块（每种副文本一行）；不显示译文、标题行、或这句没有译文时为 null */
+    private makeSub(idx: number, state: State): HTMLElement | null {
+        const rows = idx >= 0 ? this.subs?.[idx] : undefined;
+        if (!rows?.length) return null;
+        const sub = document.createElement('div');
+        sub.className = 'sk-sub';
+        sub.dataset.state = state;
+        for (const text of rows) {
+            const row = document.createElement('div');
+            row.textContent = text;
+            if (KANA.test(text)) row.lang = 'ja';
+            sub.append(row);
+        }
+        this.host.append(sub);
+        return sub;
     }
 
     private colorKeywords(view: LineView): void {
@@ -420,6 +488,8 @@ export class CenterLyrics {
      * 交给合成器动画（整行一个图层），避免每帧重新栅格化整行文字。
      */
     private grow(view: LineView, idx: number, t: number, playing: boolean): void {
+        // 不放大（降低动态效果，或句内放大设成 1）：不建动画，免得为一个不动的 scale(1) 多开一个合成层
+        if (this.growFrom === this.growTo) return;
         if (!view.growAnim && this.doc) {
             const lines = this.doc.lines;
             let from: number;

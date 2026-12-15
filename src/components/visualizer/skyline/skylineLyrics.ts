@@ -27,6 +27,9 @@ export interface SkyLine {
     text: string;
     words: SkyWord[];
     translation?: string;
+    /** 罗马音与其他副文本轨（主歌词下方显示译文时用，见 skylineSubtitles.ts） */
+    romanization?: string;
+    alternateTexts?: Line['alternateTexts'];
     /** 整句按词切分的结果（只含像词的片段）：用户保存的切分优先，其次 icu-folia，最后 Intl.Segmenter */
     segments?: string[];
 }
@@ -118,6 +121,8 @@ export function fromFoliaLines(lines: Line[]): SkyLine[] {
             text: line.fullText.trim(),
             words,
             translation: line.translation,
+            romanization: line.romanization,
+            alternateTexts: line.alternateTexts,
             segments: segmentLyricWords(line).filter(s => s.isWordLike).map(s => s.segment),
         });
     }

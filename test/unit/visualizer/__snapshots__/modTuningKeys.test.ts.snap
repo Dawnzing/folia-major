@@ -877,6 +877,13 @@ exports[`mod tuning keys > are pinned, so a renamed or dropped key is a visible 
       "step": 1,
       "type": "number",
     },
+    "previewSlot": {
+      "options": [
+        "next",
+        "subtitle",
+      ],
+      "type": "choice",
+    },
     "reactStrength": {
       "max": 2,
       "min": 0,
